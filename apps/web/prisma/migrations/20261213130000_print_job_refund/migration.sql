@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE `PrintJob` MODIFY `kind` ENUM('KITCHEN', 'BILL', 'RECEIPT', 'REPRINT', 'TEST', 'REFUND') NOT NULL;

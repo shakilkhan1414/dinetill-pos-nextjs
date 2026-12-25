@@ -1,0 +1,5 @@
+# Normalise line endings in the repo; check out natively except where noted.
+* text=auto
+
+# SQL (incl. Prisma migrations) must stay LF: Prisma checksums the exact file bytes.
+*.sql text eol=lf

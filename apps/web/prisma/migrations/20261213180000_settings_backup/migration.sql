@@ -1,0 +1,4 @@
+-- AlterTable
+ALTER TABLE `ShopSettings` ADD COLUMN `backupFolder` VARCHAR(300) NULL,
+    ADD COLUMN `backupKeepDays` INTEGER NOT NULL DEFAULT 30,
+    ADD COLUMN `backupTime` VARCHAR(5) NOT NULL DEFAULT '02:00';

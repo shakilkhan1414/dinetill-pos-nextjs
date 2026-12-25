@@ -1,0 +1,24 @@
+{
+  "name": "momobucks-pos",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w apps/web",
+    "build": "npm run build -w apps/web",
+    "test": "npm run test -w packages/receipt && npm run test -w apps/web && npm run test -w apps/print-bridge",
+    "lint": "npm run lint -w apps/web && npm run lint -w apps/print-bridge && npm run lint -w packages/receipt",
+    "db:migrate": "npm run db:migrate -w apps/web",
+    "db:generate": "npm run db:generate -w apps/web",
+    "db:reset": "npm run db:reset -w apps/web",
+    "db:studio": "npm run db:studio -w apps/web",
+    "db:deploy": "npm run db:deploy -w apps/web",
+    "db:seed": "npm run db:seed -w apps/web",
+    "db:seed:prod": "npm run db:seed:prod -w apps/web",
+    "uploads:cleanup": "node scripts/maintenance/cleanup-uploads.mjs",
+    "docs:api": "node scripts/gen-api-docs.mjs",
+    "check:docs": "node scripts/check-docs.mjs && node scripts/gen-api-docs.mjs --check"
+  }
+}

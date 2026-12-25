@@ -1,0 +1,807 @@
+// Momobucks POS — complete schema for all phases (design doc §6 + §12).
+//
+// Conventions
+// - id: autoincrement Int; createdAt/updatedAt on mutable tables (append-only
+//   ledgers such as LoginAttempt have createdAt only).
+// - Money amounts: Decimal(12,2). Percentages: Decimal(5,2).
+// - All DateTimes are stored UTC; business days are computed in Asia/Dhaka.
+// - Soft delete via deletedAt (+ isActive where deactivation is a business state).
+// - Every operational table carries branchId. Catalog (Category, Product,
+//   ProductVariant) and ExpenseCategory are global.
+// - Natural-key uniques (Branch.code, Role.name, Category.slug, …) exist so the
+//   seed can upsert idempotently.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// ───────────────────────────── Enums ─────────────────────────────
+
+enum OrderStatus {
+  PENDING
+  PREPARING
+  READY
+  SERVED
+  COMPLETED
+  CANCELLED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PAID
+  PARTIALLY_REFUNDED
+  REFUNDED
+}
+
+enum OrderType {
+  DINE_IN
+  TAKEAWAY
+}
+
+enum DiscountType {
+  NONE
+  PERCENT
+  FIXED
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  BKASH
+  NAGAD
+  ROCKET
+}
+
+enum PrinterConnection {
+  USB
+  BLUETOOTH
+  NETWORK
+  BROWSER
+}
+
+enum PrintJobKind {
+  KITCHEN
+  BILL
+  RECEIPT
+  REPRINT
+  TEST
+  REFUND
+}
+
+enum PrintJobStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  FALLBACK_BROWSER
+}
+
+enum RegisterSessionStatus {
+  OPEN
+  CLOSED
+}
+
+enum RegisterTxnType {
+  CASH_SALE
+  CASH_REFUND
+  CASH_EXPENSE
+  DEPOSIT
+  WITHDRAWAL
+  CASH_PURCHASE
+}
+
+// ──────────────────────── Organisation & access ────────────────────────
+
+model Branch {
+  id        Int      @id @default(autoincrement())
+  name      String
+  code      String   @unique @db.VarChar(20)
+  address   String?  @db.VarChar(500)
+  phone     String?  @db.VarChar(30)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users               User[]
+  employees           Employee[]
+  orders              Order[]
+  refunds             Refund[]
+  invoiceSequences    InvoiceSequence[]
+  campaigns           DiscountCampaign[]
+  printers            Printer[]
+  settings            ShopSettings?
+  purchases           Purchase[]
+  expenses            Expense[]
+  cashRegisters       CashRegister[]
+  cashRegisterSession CashRegisterSession[]
+}
+
+model User {
+  id                 Int       @id @default(autoincrement())
+  /// Stored trimmed + lowercased; lookups must normalise the same way.
+  username           String    @unique @db.VarChar(64)
+  email              String?   @unique
+  passwordHash       String
+  name               String
+  roleId             Int
+  branchId           Int
+  isActive           Boolean   @default(true)
+  failedLoginCount   Int       @default(0)
+  lockedUntil        DateTime?
+  lastLoginAt        DateTime?
+  deletedAt          DateTime?
+  /// Bumped to revoke every existing session (password/role change, deactivation, delete).
+  /// Tokens carry it as `sv`; a token without `sv` counts as 0.
+  sessionVersion     Int       @default(0)
+  /// Set for accounts with a temporary password (production seed); every guard
+  /// except change-password and sign-out refuses until it is cleared.
+  mustChangePassword Boolean   @default(false)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  role   Role   @relation(fields: [roleId], references: [id])
+  branch Branch @relation(fields: [branchId], references: [id])
+
+  employee               Employee?
+  ordersAsCashier        Order[]                   @relation("OrderCashier")
+  ordersCancelled        Order[]                   @relation("OrderCancelledBy")
+  paymentsReceived       Payment[]                 @relation("PaymentReceivedBy")
+  refundsApproved        Refund[]                  @relation("RefundApprovedBy")
+  refundsCreated         Refund[]                  @relation("RefundCreatedBy")
+  printJobs              PrintJob[]
+  purchasesCreated       Purchase[]                @relation("PurchaseCreatedBy")
+  expensesCreated        Expense[]
+  registerSessions       CashRegisterSession[]     @relation("RegisterSessionUser")
+  registerSessionsClosed CashRegisterSession[]     @relation("RegisterSessionClosedBy")
+  registerTransactions   CashRegisterTransaction[]
+
+  @@index([roleId])
+  @@index([branchId])
+}
+
+model Role {
+  id          Int      @id @default(autoincrement())
+  /// SUPER_ADMIN, MANAGER, CASHIER (seeded, isSystem) + custom roles.
+  name        String   @unique @db.VarChar(64)
+  description String?
+  isSystem    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users       User[]
+  permissions RolePermission[]
+}
+
+model Permission {
+  id          Int      @id @default(autoincrement())
+  /// e.g. pos.sell, discount.apply, orders.cancel, orders.refund …
+  key         String   @unique @db.VarChar(100)
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  roles RolePermission[]
+}
+
+model RolePermission {
+  roleId       Int
+  permissionId Int
+  createdAt    DateTime @default(now())
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+}
+
+// ─────────────────────────── People ───────────────────────────
+
+model Employee {
+  id                 Int       @id @default(autoincrement())
+  /// Optional: kitchen/helper staff may have no login.
+  userId             Int?      @unique
+  branchId           Int
+  name               String
+  phone              String?   @db.VarChar(30)
+  address            String?   @db.VarChar(500)
+  nid                String?   @db.VarChar(40)
+  joinDate           DateTime? @db.Date
+  salary             Decimal   @default(0) @db.Decimal(12, 2)
+  designation        String?
+  maxDiscountPercent Decimal   @default(0) @db.Decimal(5, 2)
+  isActive           Boolean   @default(true)
+  deletedAt          DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  user   User?  @relation(fields: [userId], references: [id], onDelete: Restrict)
+  branch Branch @relation(fields: [branchId], references: [id])
+
+  @@index([branchId])
+}
+
+// ─────────────────────────── Catalog ───────────────────────────
+
+model Category {
+  id        Int       @id @default(autoincrement())
+  name      String
+  slug      String    @unique
+  sortOrder Int       @default(0)
+  image     String?   @db.VarChar(500)
+  isMomo    Boolean   @default(false)
+  isActive  Boolean   @default(true)
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  products Product[]
+}
+
+model Product {
+  id          Int       @id @default(autoincrement())
+  categoryId  Int
+  name        String
+  slug        String    @unique
+  description String?   @db.Text
+  image       String?   @db.VarChar(500)
+  /// Defaults from category; controls inclusion in momo-piece reports.
+  isMomo      Boolean   @default(false)
+  isPopular   Boolean   @default(false)
+  isFeatured  Boolean   @default(false)
+  isAvailable Boolean   @default(true)
+  prepNote    String?   @db.VarChar(500)
+  sortOrder   Int       @default(0)
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  category   Category         @relation(fields: [categoryId], references: [id])
+  variants   ProductVariant[]
+  orderItems OrderItem[]
+  campaigns  DiscountCampaignProduct[]
+
+  @@index([categoryId])
+}
+
+model ProductVariant {
+  id            Int       @id @default(autoincrement())
+  productId     Int
+  /// e.g. "5 pcs", "8 pcs", "Regular"
+  name          String
+  /// 0 for drinks/soup.
+  piecesPerUnit Int       @default(0)
+  /// Selling price.
+  price         Decimal   @db.Decimal(12, 2)
+  /// Unit cost snapshot used for cost of goods sold (usually 0: ingredients are recorded as Purchases).
+  costPrice     Decimal   @default(0) @db.Decimal(12, 2)
+  sku           String?   @unique @db.VarChar(64)
+  sortOrder     Int       @default(0)
+  isActive      Boolean   @default(true)
+  deletedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  product    Product     @relation(fields: [productId], references: [id])
+  orderItems OrderItem[]
+
+  @@unique([productId, name])
+}
+
+// ─────────────────────────── Orders ───────────────────────────
+
+model Order {
+  id                    Int           @id @default(autoincrement())
+  branchId              Int
+  /// {prefix}-{YYYYMMDD}-{seq}, e.g. MB-20261210-001; unique per branch.
+  invoiceNo             String        @db.VarChar(40)
+  idempotencyKey        String        @unique @db.VarChar(64)
+  cashierId             Int
+  registerSessionId     Int?
+  status                OrderStatus   @default(PENDING)
+  paymentStatus         PaymentStatus @default(UNPAID)
+  orderType             OrderType     @default(DINE_IN)
+  tableNo               String?       @db.VarChar(20)
+  /// Customer name or token used to identify an open order.
+  customerName          String?       @db.VarChar(100)
+  paymentIdempotencyKey String?       @unique @db.VarChar(64)
+  note                  String?       @db.Text
+
+  subtotal             Decimal      @default(0) @db.Decimal(12, 2)
+  itemDiscountTotal    Decimal      @default(0) @db.Decimal(12, 2)
+  /// Part of itemDiscountTotal that came from discount campaigns.
+  campaignDiscountTotal Decimal     @default(0) @db.Decimal(12, 2)
+  orderDiscountType    DiscountType @default(NONE)
+  /// Percent (when PERCENT) or taka amount (when FIXED).
+  orderDiscountValue   Decimal      @default(0) @db.Decimal(12, 2)
+  orderDiscountAmount  Decimal      @default(0) @db.Decimal(12, 2)
+  taxRate              Decimal      @default(0) @db.Decimal(5, 2)
+  taxAmount            Decimal      @default(0) @db.Decimal(12, 2)
+  /// Takeaway packaging charge (rate per item × items), added after tax.
+  packagingCharge      Decimal      @default(0) @db.Decimal(12, 2)
+  /// Grand-total rounding difference (rounded − unrounded).
+  roundingAdjustment   Decimal      @default(0) @db.Decimal(12, 2)
+  total                Decimal      @default(0) @db.Decimal(12, 2)
+  paidAmount           Decimal      @default(0) @db.Decimal(12, 2)
+  changeAmount         Decimal      @default(0) @db.Decimal(12, 2)
+  refundedAmount       Decimal      @default(0) @db.Decimal(12, 2)
+
+  /// Payment time — sales are dated by this.
+  completedAt   DateTime?
+  cancelledAt   DateTime?
+  cancelledById Int?
+  cancelReason  String?   @db.VarChar(500)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  branch             Branch               @relation(fields: [branchId], references: [id])
+  cashier            User                 @relation("OrderCashier", fields: [cashierId], references: [id])
+  cancelledBy        User?                @relation("OrderCancelledBy", fields: [cancelledById], references: [id], onDelete: Restrict)
+  registerSession    CashRegisterSession? @relation(fields: [registerSessionId], references: [id], onDelete: Restrict)
+
+  items                OrderItem[]
+  payments             Payment[]
+  refunds              Refund[]
+  printJobs            PrintJob[]
+  registerTransactions CashRegisterTransaction[]
+  requests             OrderRequest[]
+
+  @@unique([branchId, invoiceNo])
+  /// Covers the paid-order aggregates (dashboard, reports): index-only range scan by completion time.
+  @@index([branchId, completedAt, status, paymentStatus, cashierId, total, taxAmount, itemDiscountTotal, orderDiscountAmount], map: "Order_branchId_completedAt_paid_idx")
+  @@index([branchId, createdAt])
+  @@index([cashierId, completedAt])
+  @@index([status])
+  @@index([registerSessionId])
+  /// Open (unpaid) orders screen.
+  @@index([branchId, paymentStatus])
+}
+
+/// Client request keys already applied to an order (e.g. an "Add to order"
+/// retried after a timeout must not add the items twice).
+model OrderRequest {
+  id        Int      @id @default(autoincrement())
+  key       String   @unique @db.VarChar(64)
+  orderId   Int
+  action    String   @db.VarChar(40)
+  createdAt DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+}
+
+model OrderItem {
+  id            Int     @id @default(autoincrement())
+  orderId       Int
+  /// Nullable linkage; history is preserved by the snapshot columns below.
+  productId     Int?
+  variantId     Int?
+  // Snapshots taken when the item is added.
+  productName   String
+  variantName   String
+  categoryId    Int?
+  categoryName  String?
+  isMomo        Boolean @default(false)
+  piecesPerUnit Int     @default(0)
+  unitPrice     Decimal @db.Decimal(12, 2)
+  /// Σ recipe qty × avg cost at sale (or variant costPrice fallback).
+  unitCost      Decimal @default(0) @db.Decimal(12, 2)
+
+  quantity           Int
+  itemDiscountAmount Decimal   @default(0) @db.Decimal(12, 2)
+  /// Campaign discount per unit, fixed when the item is added (itemDiscountAmount is the manual one).
+  campaignUnitDiscount Decimal @default(0) @db.Decimal(12, 2)
+  lineTotal          Decimal   @db.Decimal(12, 2)
+  refundedQty        Int       @default(0)
+  /// When this item was sent to the kitchen (null = not yet sent).
+  kitchenSentAt      DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  order       Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product     Product?        @relation(fields: [productId], references: [id], onDelete: SetNull)
+  variant     ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  refundItems RefundItem[]
+
+  /// Covers the per-order sums (momo pieces, line sales, cost of goods) without reading the row.
+  @@index([orderId, isMomo, piecesPerUnit, quantity, refundedQty, lineTotal, unitCost], map: "OrderItem_orderId_sums_idx")
+  @@index([productId])
+  @@index([variantId])
+}
+
+model Payment {
+  id           Int           @id @default(autoincrement())
+  orderId      Int
+  method       PaymentMethod
+  amount       Decimal       @db.Decimal(12, 2)
+  /// Card slip / mobile-wallet transaction id.
+  reference    String?       @db.VarChar(100)
+  receivedAt   DateTime      @default(now())
+  receivedById Int?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  order      Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  receivedBy User? @relation("PaymentReceivedBy", fields: [receivedById], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([receivedAt])
+}
+
+model Refund {
+  id             Int           @id @default(autoincrement())
+  branchId       Int
+  orderId        Int
+  amount         Decimal       @db.Decimal(12, 2)
+  method         PaymentMethod
+  reason         String        @db.VarChar(500)
+  /// Client-generated uuid; a repeat with the same key returns the first refund.
+  idempotencyKey String?       @unique @db.VarChar(64)
+  approvedById   Int?
+  createdById    Int
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  branch     Branch @relation(fields: [branchId], references: [id])
+  order      Order  @relation(fields: [orderId], references: [id])
+  approvedBy User?  @relation("RefundApprovedBy", fields: [approvedById], references: [id], onDelete: Restrict)
+  createdBy  User   @relation("RefundCreatedBy", fields: [createdById], references: [id])
+
+  items                RefundItem[]
+  registerTransactions CashRegisterTransaction[]
+
+  @@index([orderId])
+  @@index([branchId, createdAt])
+}
+
+model RefundItem {
+  id          Int      @id @default(autoincrement())
+  refundId    Int
+  orderItemId Int
+  quantity    Int
+  amount      Decimal  @db.Decimal(12, 2)
+  createdAt   DateTime @default(now())
+
+  refund    Refund    @relation(fields: [refundId], references: [id], onDelete: Cascade)
+  orderItem OrderItem @relation(fields: [orderItemId], references: [id])
+
+  @@index([refundId])
+  @@index([orderItemId])
+}
+
+model InvoiceSequence {
+  id         Int      @id @default(autoincrement())
+  branchId   Int
+  /// Dhaka business day, YYYYMMDD.
+  date       String   @db.Char(8)
+  lastNumber Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  branch Branch @relation(fields: [branchId], references: [id])
+
+  @@unique([branchId, date])
+}
+
+// ─────────────────────────── Printing ───────────────────────────
+
+model Printer {
+  id                   Int               @id @default(autoincrement())
+  branchId             Int
+  name                 String
+  connectionType       PrinterConnection
+  systemPrinterName    String?
+  comPort              String?           @db.VarChar(20)
+  baudRate             Int?
+  ipAddress            String?           @db.VarChar(45)
+  port                 Int?
+  paperWidthMm         Int               @default(80)
+  charsPerLine         Int               @default(48)
+  /// ESC/POS code page name/number (null = printer default).
+  codePage             String?           @db.VarChar(30)
+  isDefault            Boolean           @default(false)
+  /// This printer receives kitchen tickets (items + notes, no prices).
+  printsKitchenTickets Boolean           @default(false)
+  autoPrint            Boolean           @default(true)
+  copies               Int               @default(1)
+  autoCut              Boolean           @default(true)
+  openDrawer           Boolean           @default(false)
+  fallbackToBrowser    Boolean           @default(true)
+  /// Receipt field toggles: { logo, shopName, address, phone, invoice, … }.
+  receiptFields        Json?
+  isActive             Boolean           @default(true)
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  branch    Branch     @relation(fields: [branchId], references: [id])
+  printJobs PrintJob[]
+
+  @@unique([branchId, name])
+}
+
+model PrintJob {
+  id        Int            @id @default(autoincrement())
+  orderId   Int?
+  printerId Int
+  kind      PrintJobKind
+  status    PrintJobStatus @default(PENDING)
+  error     String?        @db.Text
+  attempts  Int            @default(0)
+  userId    Int?
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  order   Order?  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  printer Printer @relation(fields: [printerId], references: [id])
+  user    User?   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([printerId, createdAt])
+}
+
+// ─────────────────────────── Settings ───────────────────────────
+
+model ShopSettings {
+  id                     Int      @id @default(autoincrement())
+  branchId               Int      @unique
+  shopName               String
+  tagline                String?
+  address                String?  @db.VarChar(500)
+  phone                  String?  @db.VarChar(30)
+  currencyCode           String   @default("BDT") @db.VarChar(3)
+  currencySymbol         String   @default("৳") @db.VarChar(8)
+  /// Printed on ESC/POS receipts (thermal printers lack ৳).
+  printCurrencyLabel     String   @default("Tk") @db.VarChar(8)
+  timezone               String   @default("Asia/Dhaka") @db.VarChar(64)
+  invoicePrefix          String   @default("MB") @db.VarChar(10)
+  invoicePadding         Int      @default(3)
+  taxEnabled             Boolean  @default(false)
+  taxRate                Decimal  @default(0) @db.Decimal(5, 2)
+  taxInclusive           Boolean  @default(false)
+  /// Takeaway packaging charge in taka per item (quantity); 0 = none.
+  takeawayChargePerItem  Decimal  @default(0) @db.Decimal(12, 2)
+  requireRegisterSession Boolean  @default(true)
+  kitchenTicketEnabled   Boolean  @default(false)
+  /// 0 = Sunday … 6 = Saturday (default).
+  weekStartDay           Int      @default(6)
+  /// Grand-total rounding step in taka: 0 = none, 1, 5.
+  totalRounding          Int      @default(1)
+  receiptHeader          String?  @db.Text
+  receiptFooter          String?  @db.Text
+  /// BIN / trade licence etc.
+  businessInfo           String?  @db.Text
+  /// Local print-bridge endpoint and pairing token.
+  printBridgeUrl         String   @default("http://127.0.0.1:17777") @db.VarChar(200)
+  printBridgeToken       String?  @db.VarChar(200)
+  passwordMinLength      Int      @default(8)
+  sessionTimeoutMinutes  Int      @default(720)
+  /// Local folder the scheduled backup writes to (null = not configured).
+  backupFolder           String?  @db.VarChar(300)
+  backupKeepDays         Int      @default(30)
+  /// Daily backup time, "HH:MM" (24 h, local).
+  backupTime             String   @default("02:00") @db.VarChar(5)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  branch Branch @relation(fields: [branchId], references: [id])
+}
+
+// ─────────────────────────── Purchasing ───────────────────────────
+
+/// Ingredients bought for the shop (onion, oil, sauce, chicken …): free-text item lines, no supplier.
+/// Counted in profit & loss on the purchase date, separately from Expense (rent, salary, gas …).
+model Purchase {
+  id             Int           @id @default(autoincrement())
+  branchId       Int
+  /// Dhaka calendar day.
+  purchaseDate   DateTime      @db.Date
+  total          Decimal       @default(0) @db.Decimal(12, 2)
+  paymentMethod  PaymentMethod @default(CASH)
+  note           String?       @db.VarChar(500)
+  /// Client-generated key; a double submit returns the first purchase.
+  idempotencyKey String?       @unique @db.VarChar(64)
+  createdById    Int
+  deletedAt      DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  branch       Branch                    @relation(fields: [branchId], references: [id])
+  createdBy    User                      @relation("PurchaseCreatedBy", fields: [createdById], references: [id])
+  items        PurchaseItem[]
+  registerTxns CashRegisterTransaction[]
+
+  @@index([branchId, purchaseDate])
+}
+
+model PurchaseItem {
+  id         Int      @id @default(autoincrement())
+  purchaseId Int
+  name       String   @db.VarChar(120)
+  quantity   Decimal  @db.Decimal(12, 3)
+  /// kg, g, l, ml, pcs, pack …
+  unit       String   @db.VarChar(20)
+  unitPrice  Decimal  @db.Decimal(12, 2)
+  lineTotal  Decimal  @db.Decimal(12, 2)
+  createdAt  DateTime @default(now())
+
+  purchase Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+
+  @@index([purchaseId])
+  @@index([name])
+}
+
+// ─────────────────────────── Expenses ───────────────────────────
+
+/// Operating costs only (rent, salary, gas, …); ingredients go through Purchase.
+model ExpenseCategory {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  expenses Expense[]
+}
+
+model Expense {
+  id               Int           @id @default(autoincrement())
+  branchId         Int
+  categoryId       Int
+  amount           Decimal       @db.Decimal(12, 2)
+  date             DateTime
+  paymentMethod    PaymentMethod @default(CASH)
+  /// true → a CASH_EXPENSE register transaction is created.
+  paidFromRegister Boolean       @default(false)
+  note             String?       @db.Text
+  attachment       String?       @db.VarChar(500)
+  /// Client-generated key; a double submit returns the first expense.
+  idempotencyKey   String?       @unique @db.VarChar(64)
+  createdById      Int
+  deletedAt        DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  branch               Branch                    @relation(fields: [branchId], references: [id])
+  category             ExpenseCategory           @relation(fields: [categoryId], references: [id])
+  createdBy            User                      @relation(fields: [createdById], references: [id])
+  registerTransactions CashRegisterTransaction[]
+
+  @@index([branchId, date])
+  @@index([categoryId])
+}
+
+// ─────────────────────────── Cash register ───────────────────────────
+
+model CashRegister {
+  id        Int      @id @default(autoincrement())
+  branchId  Int
+  /// e.g. "Counter 1"
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  branch   Branch                @relation(fields: [branchId], references: [id])
+  sessions CashRegisterSession[]
+
+  @@unique([branchId, name])
+}
+
+/// One per cashier shift. Only one OPEN session per user (and per register):
+/// enforced in the register service under a row lock (MySQL has no partial
+/// unique index).
+model CashRegisterSession {
+  id              Int                   @id @default(autoincrement())
+  branchId        Int
+  registerId      Int
+  userId          Int
+  status          RegisterSessionStatus @default(OPEN)
+  openedAt        DateTime              @default(now())
+  openingBalance  Decimal               @db.Decimal(12, 2)
+  closedAt        DateTime?
+  closedById      Int?
+  /// opening + Σ in − Σ out, computed at close.
+  expectedBalance Decimal?              @db.Decimal(12, 2)
+  countedBalance  Decimal?              @db.Decimal(12, 2)
+  /// counted − expected.
+  difference      Decimal?              @db.Decimal(12, 2)
+  note            String?               @db.VarChar(500)
+  /// Client key of the close request; a replayed close returns the closed session.
+  idempotencyKey  String?               @unique @db.VarChar(64)
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  branch       Branch                    @relation(fields: [branchId], references: [id])
+  register     CashRegister              @relation(fields: [registerId], references: [id])
+  user         User                      @relation("RegisterSessionUser", fields: [userId], references: [id])
+  closedBy     User?                     @relation("RegisterSessionClosedBy", fields: [closedById], references: [id], onDelete: Restrict)
+  transactions CashRegisterTransaction[]
+  orders       Order[]
+
+  @@index([userId, status])
+  @@index([registerId, status])
+  @@index([branchId, openedAt])
+}
+
+model CashRegisterTransaction {
+  id             Int             @id @default(autoincrement())
+  sessionId      Int
+  type           RegisterTxnType
+  /// Always positive; direction comes from type.
+  amount         Decimal         @db.Decimal(12, 2)
+  orderId        Int?
+  refundId       Int?
+  expenseId      Int?
+  /// Purchase paid in cash from the till (CASH_PURCHASE).
+  purchaseId     Int?
+  note           String?         @db.VarChar(500)
+  /// Client-generated key for deposits/withdrawals; a double submit returns the first one.
+  idempotencyKey String?         @unique @db.VarChar(64)
+  userId         Int
+  createdAt      DateTime        @default(now())
+
+  session  CashRegisterSession @relation(fields: [sessionId], references: [id])
+  order    Order?              @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  refund   Refund?             @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  expense  Expense?            @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+  purchase Purchase?           @relation(fields: [purchaseId], references: [id], onDelete: Restrict)
+  user     User                @relation(fields: [userId], references: [id])
+
+  @@index([sessionId])
+  @@index([orderId])
+  @@index([refundId])
+  @@index([expenseId])
+  @@index([purchaseId])
+}
+
+// ─────────────────────────── Security ───────────────────────────
+
+model LoginAttempt {
+  id        Int      @id @default(autoincrement())
+  username  String   @db.VarChar(64)
+  ip        String?  @db.VarChar(45)
+  success   Boolean
+  createdAt DateTime @default(now())
+
+  @@index([username, createdAt])
+  @@index([ip, createdAt])
+}
+
+// ─────────────────────────── Discount campaigns ───────────────────────────
+
+model DiscountCampaign {
+  id          Int          @id @default(autoincrement())
+  branchId    Int
+  name        String       @db.VarChar(100)
+  type        DiscountType
+  /// Percent, or taka off each unit.
+  value       Decimal      @db.Decimal(12, 2)
+  allProducts Boolean      @default(true)
+  startsAt    DateTime
+  endsAt      DateTime
+  stoppedAt   DateTime?
+  createdAt   DateTime     @default(now())
+
+  branch   Branch                    @relation(fields: [branchId], references: [id])
+  products DiscountCampaignProduct[]
+
+  @@index([branchId, endsAt])
+}
+
+model DiscountCampaignProduct {
+  campaignId Int
+  productId  Int
+
+  campaign DiscountCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  product  Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([campaignId, productId])
+  @@index([productId])
+}

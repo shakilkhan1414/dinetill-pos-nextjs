@@ -1,0 +1,15 @@
+node_modules/
+.next/
+.env
+.env.local
+coverage/
+*.log
+.DS_Store
+*.tsbuildinfo
+.env.*
+!.env.example
+apps/web/storage/
+
+# Production runtime output (scripts/deploy, scripts/bridge)
+logs/
+dist-bridge/
