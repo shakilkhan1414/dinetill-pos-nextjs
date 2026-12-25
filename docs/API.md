@@ -244,6 +244,7 @@ Served by `GET /api/reports/<slug>` (JSON, or a file with `format=csv|xlsx|pdf`)
 | Action | Access | Input | Returns |
 | --- | --- | --- | --- |
 | `closeShiftAction` | any of `pos.sell`, `register.manage` | `input: CloseShiftInput` | `ActionResult<CloseShiftResult>` |
+| `expectedCashAction` | any of `pos.sell`, `register.manage` | `input: { sessionId: number }` | `ActionResult<string \| null>` |
 | `correctCountAction` | `register.manage` | `input: CorrectCountInput` | `ActionResult<SessionSummary>` |
 | `recordCashMovementAction` | any of `pos.sell`, `register.manage` | `input: CashMovementInput` | `ActionResult<CashMovementResult>` |
 | `listMyShiftsAction` | any of `pos.sell`, `register.manage` |  | `ActionResult<{ rows: MyShift[]; total: number }>` |
@@ -251,6 +252,7 @@ Served by `GET /api/reports/<slug>` (JSON, or a file with `format=csv|xlsx|pdf`)
 | `renameRegisterAction` | `register.manage` | `input: z.input<typeof renameRegisterInput>` | `ActionResult<RegisterView>` |
 | `setRegisterActiveAction` | `register.manage` | `input: z.input<typeof setRegisterActiveInput>` | `ActionResult<RegisterView>` |
 
+- `expectedCashAction`: The live expected cash, to pre-fill the counted cash at "End day".
 - `listMyShiftsAction`: The POS "My shifts" list: the signed-in user's own shifts, figures only once closed.
 
 ### /admin/roles (`apps/web/src/app/(admin)/admin/roles/actions.ts`)
@@ -348,7 +350,7 @@ Default grants of the built-in roles (custom roles can combine any of them in Ad
 | `orders.refund` |  | x |  |
 | `categories.manage` |  | x |  |
 | `products.manage` |  | x |  |
-| `campaigns.manage` |  | x |  |
+| `campaigns.manage` |  |  |  |
 | `expenses.manage` |  | x |  |
 | `purchases.manage` |  | x |  |
 | `expenses.delete` |  |  |  |
