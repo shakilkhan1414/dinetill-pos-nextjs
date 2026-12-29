@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-  Starts the Momobucks POS web app (next start) on the configured port and
+  Starts the DineTill POS web app (next start) on the configured port and
   keeps running while the app runs. Output goes to logs\web.log, which is
   rotated when it passes 10 MB (web.log.1 ... web.log.5 are kept).
 
 .DESCRIPTION
-  Port and listen address come from apps\web\.env (PORT, default 3000;
+  Port and listen address come from .env (PORT, default 3000;
   BIND_ADDRESS, default 0.0.0.0 = reachable from the shop network). Needs a
   finished build (`npm run build`, done by install.ps1 / update.ps1).
 
@@ -57,17 +57,17 @@ try {
   if ($listening.Count -gt 0) {
     $h = Get-AppHealth $Port 5
     if ($h.Status -eq 200 -or $h.Status -eq 503) {
-      Write-Ok "Momobucks is already running on port $Port (health: HTTP $($h.Status))."
+      Write-Ok "DineTill is already running on port $Port (health: HTTP $($h.Status))."
       exit 0
     }
-    Write-Bad "Port $Port is used by another program (process id $($listening -join ', ')). Close it or set PORT in apps\web\.env."
+    Write-Bad "Port $Port is used by another program (process id $($listening -join ', ')). Close it or set PORT in .env."
     exit 1
   }
 
   $node = Get-NodeInfo $NodePath
   if (-not $node) { Write-Bad 'Node.js was not found. Install Node.js 22 LTS (see docs/INSTALLATION.md).'; exit 1 }
 
-  $buildId = Join-Path $root 'apps\web\.next\BUILD_ID'
+  $buildId = Join-Path $root '.next\BUILD_ID'
   if (-not (Test-Path -LiteralPath $buildId)) {
     if ($dry) { Write-Warn "No build found at $buildId (a real start would stop here: run 'npm run build')." }
     else { Write-Bad "No build found ($buildId). Run 'npm run build' in $root first."; exit 1 }
@@ -76,7 +76,7 @@ try {
   $serve = Join-Path $PSScriptRoot 'serve.mjs'
   $nodeArgs = @(
     $serve,
-    '--cwd', (Join-Path $root 'apps\web'),
+    '--cwd', $root,
     '--log', $logFile,
     '--max-bytes', "$MaxLogBytes",
     '--keep', "$KeepLogs",
@@ -89,7 +89,7 @@ try {
     exit 0
   }
 
-  Write-Host "Starting Momobucks on http://$($BindAddress):$Port (log: $logFile). Close this window or run stop.ps1 to stop."
+  Write-Host "Starting DineTill on http://$($BindAddress):$Port (log: $logFile). Close this window or run stop.ps1 to stop."
   & $node.Path @nodeArgs
   exit $LASTEXITCODE
 } catch {

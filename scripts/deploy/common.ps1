@@ -3,9 +3,8 @@
   Windows PowerShell 5.1 compatible: no &&, no ternary, no ??.
 #>
 
-$script:MomobucksTaskName = 'Momobucks POS Server'
-$script:BridgeTaskName = 'Momobucks Print Bridge'
-$script:BackupTaskName = 'Momobucks POS Backup'
+$script:DineTillTaskName = 'DineTill POS Server'
+$script:BackupTaskName = 'DineTill POS Backup'
 
 function Resolve-RepoRoot([string]$Given) {
   if ($Given) { return (Resolve-Path -LiteralPath $Given).Path.TrimEnd('\') }
@@ -106,7 +105,7 @@ function New-Secret([int]$Bytes = 32) {
   return [Convert]::ToBase64String($buf)
 }
 
-<# Writes apps\web\.env from the production template: DATABASE_URL, a new
+<# Writes .env from the production template: DATABASE_URL, a new
    AUTH_SECRET and PORT filled in, every other line kept. Refuses to overwrite. #>
 function Write-ProductionEnv([string]$Template, [string]$Target, [string]$DatabaseUrl, [int]$Port) {
   if (Test-Path -LiteralPath $Target) { throw "$Target already exists (not overwritten)" }
@@ -126,7 +125,7 @@ function Write-ProductionEnv([string]$Template, [string]$Target, [string]$Databa
   [IO.File]::WriteAllText($Target, (($out -join "`r`n") + "`r`n"), (New-Object Text.UTF8Encoding($false)))
 }
 
-<# Same rules as the app's validatePassword (apps/web/src/server/employees/passwords.ts)
+<# Same rules as the app's validatePassword (src/server/employees/passwords.ts)
    with the default minimum of 8: not blank, at least 8 characters, at most 72 UTF-8 bytes.
    Returns a message, or '' when acceptable. #>
 function Test-OwnerPassword([string]$Password, [int]$MinLength = 8) {
@@ -260,14 +259,13 @@ function Test-DbLogin([string]$Client, [string]$TargetHost, [int]$Port, [string]
   }
 }
 
-<# Upload folder as the app resolves it: UPLOAD_DIR (relative to apps\web), default apps\web\storage\uploads. #>
+<# Upload folder as the app resolves it: UPLOAD_DIR (relative to the app folder), default storage\uploads. #>
 function Get-UploadsDir([string]$Root) {
-  $webDir = Join-Path $Root 'apps\web'
-  $envVals = Read-DotEnv (Join-Path $webDir '.env')
+  $envVals = Read-DotEnv (Join-Path $Root '.env')
   $dir = [string]$envVals['UPLOAD_DIR']
   if (-not $dir) { $dir = 'storage\uploads' }
   $dir = $dir.Replace('/', '\')
-  if (-not [IO.Path]::IsPathRooted($dir)) { $dir = Join-Path $webDir $dir }
+  if (-not [IO.Path]::IsPathRooted($dir)) { $dir = Join-Path $Root $dir }
   return [IO.Path]::GetFullPath($dir)
 }
 
@@ -346,9 +344,9 @@ function Get-ServerProcesses([string]$Root) {
   return @($all | Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf($serve, [StringComparison]::OrdinalIgnoreCase) -ge 0 })
 }
 
-<# PORT / BIND_ADDRESS from apps\web\.env, with defaults. #>
+<# PORT / BIND_ADDRESS from .env, with defaults. #>
 function Get-ServerSettings([string]$Root) {
-  $envVals = Read-DotEnv (Join-Path $Root 'apps\web\.env')
+  $envVals = Read-DotEnv (Join-Path $Root '.env')
   $port = 3000
   if ($envVals.Contains('PORT') -and $envVals['PORT'] -match '^\d+$') { $port = [int]$envVals['PORT'] }
   $bind = '0.0.0.0'
@@ -356,24 +354,24 @@ function Get-ServerSettings([string]$Root) {
   return [pscustomobject]@{ Port = $port; BindAddress = $bind }
 }
 
-# Code folders replaced from a release zip. Data (apps\web\.env, apps\web\storage,
+# Code folders replaced from a release zip. Data (.env, storage,
 # logs, backups) is never inside them.
-$script:ReleaseZipFolders = @('apps\web\src', 'apps\web\prisma', 'apps\web\public', 'apps\print-bridge\src', 'apps\print-bridge\scripts', 'packages', 'scripts', 'docs')
+$script:ReleaseZipFolders = @('src', 'prisma', 'public', 'scripts', 'docs')
 
 <# Replaces the code folders and top-level files of <Root> with those of a release zip. Never touches .env, storage, logs. #>
 function Copy-ReleaseZip([string]$Zip, [string]$Root) {
-  $stage = Join-Path ([IO.Path]::GetTempPath()) ('momobucks-update-' + [Guid]::NewGuid().ToString('N'))
+  $stage = Join-Path ([IO.Path]::GetTempPath()) ('dinetill-update-' + [Guid]::NewGuid().ToString('N'))
   try {
     Expand-Archive -LiteralPath $Zip -DestinationPath $stage -Force
     $src = $stage
     $top = @(Get-ChildItem -LiteralPath $stage)
     if ($top.Count -eq 1 -and $top[0].PSIsContainer) { $src = $top[0].FullName }
     $pkg = Join-Path $src 'package.json'
-    if (-not (Test-Path -LiteralPath $pkg) -or -not (Test-Path -LiteralPath (Join-Path $src 'apps\web\package.json'))) {
-      throw 'This zip is not a Momobucks release (package.json / apps\web\package.json missing).'
+    if (-not (Test-Path -LiteralPath $pkg) -or -not (Test-Path -LiteralPath (Join-Path $src 'src\app'))) {
+      throw 'This zip is not a DineTill release (package.json / src\app missing).'
     }
-    if ((Get-Content -LiteralPath $pkg -Raw | ConvertFrom-Json).name -ne 'momobucks-pos') { throw 'This zip is not a Momobucks release (wrong package name).' }
-    foreach ($bad in @('apps\web\.env', 'apps\web\storage')) {
+    if ((Get-Content -LiteralPath $pkg -Raw | ConvertFrom-Json).name -ne 'dinetill-pos') { throw 'This zip is not a DineTill release (wrong package name).' }
+    foreach ($bad in @('.env', 'storage')) {
       if (Test-Path -LiteralPath (Join-Path $src $bad)) { throw "The zip contains $bad - refusing to overwrite your data. Use an official release zip." }
     }
     foreach ($f in $script:ReleaseZipFolders) {
@@ -384,17 +382,10 @@ function Copy-ReleaseZip([string]$Zip, [string]$Root) {
       New-Item -ItemType Directory -Path (Split-Path $to -Parent) -Force | Out-Null
       Copy-Item -LiteralPath $from -Destination $to -Recurse -Force
     }
-    # Top-level files of the repo and of each app (package.json, lock file, configs), never .env*.
-    foreach ($dir in @('', 'apps\web', 'apps\print-bridge')) {
-      $fromDir = $src
-      if ($dir) { $fromDir = Join-Path $src $dir }
-      if (-not (Test-Path -LiteralPath $fromDir)) { continue }
-      foreach ($file in Get-ChildItem -LiteralPath $fromDir -File) {
-        if ($file.Name -like '.env*' -and $file.Name -notlike '*.example') { continue }
-        $toDir = $Root
-        if ($dir) { $toDir = Join-Path $Root $dir }
-        Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $toDir $file.Name) -Force
-      }
+    # Top-level files (package.json, lock file, configs), never .env*.
+    foreach ($file in Get-ChildItem -LiteralPath $src -File) {
+      if ($file.Name -like '.env*' -and $file.Name -notlike '*.example') { continue }
+      Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $Root $file.Name) -Force
     }
   } finally {
     if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }

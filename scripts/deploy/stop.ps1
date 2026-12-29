@@ -1,10 +1,10 @@
 <#
 .SYNOPSIS
-  Stops the Momobucks POS web app that start.ps1 started (the whole process
+  Stops the DineTill POS web app that start.ps1 started (the whole process
   tree), for this installation only.
 
 .DESCRIPTION
-  If the "Momobucks POS Server" scheduled task is installed it would start
+  If the "DineTill POS Server" scheduled task is installed it would start
   the app again within 5 minutes. Use -KeepStopped to prevent that: it creates
   logs\maintenance.lock, which the task respects until you run start.ps1 by
   hand. -DryRun / -WhatIf only print what would happen.
@@ -38,7 +38,7 @@ try {
 
   $procs = @(Get-ServerProcesses $root)
   if ($procs.Count -eq 0) {
-    Write-Ok 'Momobucks is not running (nothing to stop).'
+    Write-Ok 'DineTill is not running (nothing to stop).'
     exit 0
   }
   foreach ($p in $procs) {

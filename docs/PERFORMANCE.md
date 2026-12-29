@@ -6,7 +6,7 @@ disk). Other development work (builds, browser tests) was running on the same
 PC throughout, so absolute numbers are pessimistic and vary by roughly ±30 %
 between runs; the before/after comparison was taken under similar load.
 
-**Budget (Review Focus 5):** dashboard, orders list, momo report and every
+**Budget (Review Focus 5):** dashboard, orders list, item report and every
 report < 1.5 s; POS menu and place order < 300 ms server time. Every other
 back-office screen was held to the 1.5 s screen budget, and pay order to the
 300 ms POS budget.
@@ -21,7 +21,7 @@ How to read the numbers:
   runs; a cold start (first request after a MariaDB or server restart, buffer
   pool empty) is slower than every number here and was not measured.
 - **Load variance.** The PC was shared with other work. The same case moved
-  by ~2x between runs under load (momo report year: 1.17 s on a quiet PC,
+  by ~2x between runs under load (item report year: 1.17 s on a quiet PC,
   1.6-4.1 s while other builds and test suites ran; a full measurement run
   during such load showed 5 year-range cases over budget that were within it
   on a quiet re-run). Treat a single miss under load as noise only if a
@@ -32,7 +32,7 @@ How to read the numbers:
 
 ## Method
 
-- Database `momobucks_perf` (throwaway; both scripts refuse any other name,
+- Database `dinetill_perf` (throwaway; both scripts refuse any other name,
   see the removed guard script).
 - The (since removed) perf generator builds the dataset deterministically (seeded RNG)
   in ~3 minutes with raw multi-row INSERTs.
@@ -57,7 +57,7 @@ How to read the numbers:
 | Table | Rows |
 |---|---:|
 | Order | 51 032 (50 000 paid over 548 days + ~980 cancelled + measurement orders) |
-| OrderItem | 150 556 (1–6 lines per order, snapshot names, isMomo, piecesPerUnit, unitCost) |
+| OrderItem | 150 556 (1–6 lines per order, snapshot names, countsPieces, piecesPerUnit, unitCost) |
 | Payment | 57 587 (15 % of orders split cash + wallet/card) |
 | Refund | 1 470 (3 %; full and partial, 40 % returned to stock, 30 % on a later day) |
 | StockMovement | 430 790 (recipe SALE per order, weekly PURCHASE, WASTAGE, REFUND_RETURN) |
@@ -66,12 +66,12 @@ How to read the numbers:
 | Expense / Purchase | 1 696 / 79 |
 
 Catalog: the dev seed plus 25 products (31 products, 60 variants, recipes for
-every momo variant). Users: `perf_owner`, `perf_manager`,
+every variant counted in pieces). Users: `perf_owner`, `perf_manager`,
 `perf_cashier1..3`. On disk: ~350 MB.
 
 ## Before / after
 
-Rows re-measured after the collation-exact key / bounded dashboard history change (dashboard, momo report, product/category/momo-pieces year, employee year) were taken on a quiet PC; the other rows are from the first measurement.
+Rows re-measured after the collation-exact key / bounded dashboard history change (dashboard, item report, product/category/item-pieces year, employee year) were taken on a quiet PC; the other rows are from the first measurement.
 
 | Case | Before median / p95 ms | After median / p95 ms | Budget ms | After |
 |---|---:|---:|---:|---|
@@ -84,8 +84,8 @@ Rows re-measured after the collation-exact key / bounded dashboard history chang
 | orders list deep page (1500) | 168 / 199 | 95 / 100 | 1500 | ok |
 | orders list own (cashier) | 748 / 1092 | 195 / 282 | 1500 | ok |
 | order detail (refunded) | 11 / 14 | 6 / 7 | 1500 | ok |
-| momo report month | 153 / 160 | 41 / 46 | 1500 | ok |
-| momo report year | 4497 / 4735 **over** | 1210 / 1271 | 1500 | ok, **near budget (85 %)** |
+| item report month | 153 / 160 | 41 / 46 | 1500 | ok |
+| item report year | 4497 / 4735 **over** | 1210 / 1271 | 1500 | ok, **near budget (85 %)** |
 | report employee-sales month | 88 / 91 | 56 / 58 | 1500 | ok |
 | report employee-sales year | 1445 / 1550 **over** | 544 / 668 | 1500 | ok |
 | report inventory month | 6 / 8 | 2 / 5 | 1500 | ok |
@@ -119,8 +119,8 @@ Rows re-measured after the collation-exact key / bounded dashboard history chang
 | report product-sales year | 4352 / 5042 **over** | 1122 / 1152 | 1500 | ok |
 | report category-sales month | 134 / 140 | 36 / 43 | 1500 | ok |
 | report category-sales year | 5143 / 7605 **over** | 1064 / 1169 | 1500 | ok |
-| report momo-pieces month | 208 / 229 | 36 / 40 | 1500 | ok |
-| report momo-pieces year | 5087 / 18748 **over** | 1143 / 1162 | 1500 | ok |
+| report item-pieces month | 208 / 229 | 36 / 40 | 1500 | ok |
+| report item-pieces year | 5087 / 18748 **over** | 1143 / 1162 | 1500 | ok |
 | report payment-methods month | 23 / 24 | 18 / 19 | 1500 | ok |
 | report payment-methods year | 739 / 832 | 375 / 410 | 1500 | ok |
 | stock levels | 3967 / 4050 **over** | 214 / 283 | 1500 | ok |
@@ -141,7 +141,7 @@ Rows re-measured after the collation-exact key / bounded dashboard history chang
 
 ## What was slow and what changed
 
-1. **Correlated subquery per order for momo pieces** (dashboard series,
+1. **Correlated subquery per order for pieces** (dashboard series,
    daily/weekly/monthly/yearly sales, employee performance). EXPLAIN before:
    `PRIMARY o ref Order_branchId_invoiceNo_key rows 24591 Using where; Using
    temporary; Using filesort` + `DEPENDENT SUBQUERY oi ref OrderItem_orderId_idx`
@@ -153,11 +153,11 @@ Rows re-measured after the collation-exact key / bounded dashboard history chang
    from disk/OS cache. Migration `20261214120000_perf_indexes` adds
    `Order(branchId, completedAt, status, paymentStatus, cashierId, total,
    taxAmount, itemDiscountTotal, orderDiscountAmount)` and `OrderItem(orderId,
-   isMomo, piecesPerUnit, quantity, refundedQty, lineTotal, unitCost)`
+   countsPieces, piecesPerUnit, quantity, refundedQty, lineTotal, unitCost)`
    (each replaces an index that was its prefix), so the aggregates are
    index-only (`Using index`): paid-order scan 0.38 s → 0.11 s, item join
    2.1 s → 0.4 s (quiet PC).
-3. **GROUP BY three VARCHAR(191) unicode_ci snapshot names** (momo report
+3. **GROUP BY three VARCHAR(191) unicode_ci snapshot names** (item report
    rows, category order counts, dashboard product/category breakdown): the
    temporary table keys are ~2.3 KB and collation-hashed per row; with
    `COUNT(DISTINCT orderId)` the year query took 3–24 s. Now the heavy
@@ -182,12 +182,12 @@ Rows re-measured after the collation-exact key / bounded dashboard history chang
    takes the older history from a second scan grouped by Dhaka year only
    (a few groups, strictly before that bound), so the history is still read
    once, with identical numbers (verified equal to the previous output on
-   `momobucks_perf` for today, month, last month, a year, an old 2025 range
+   `dinetill_perf` for today, month, last month, a year, an old 2025 range
    and a not day-aligned range). Order sums and pieces of each grouping are
    read in one REPEATABLE READ transaction (consistent snapshot; the two scans
    run one after the other instead of in parallel); ranges that are not
    whole Dhaka days still query their own bounds (tested). The product sales
-   and momo-pieces reports no longer compute category order counts and slow
+   and item-pieces reports no longer compute category order counts and slow
    movers they never show (category sales skips slow movers).
 5. **Audit list filesort** — the optimizer used `AuditLog(branchId)` for the
    `branchId = ? OR (branchId IS NULL AND user.branchId = ?)` scope
@@ -206,7 +206,7 @@ audit) stayed green after every change; no test was relaxed.
 ## Remaining slow spots
 
 - **Year-range sales reports (~1.0–1.3 s p95).** Product, category and
-  momo-pieces reports and the momo report must group ~100 000 lines by
+  item-pieces reports and the item report must group ~100 000 lines by
   snapshot names with distinct order counts; they now fit the budget with
   ~20 % headroom under load. If a branch grows well past ~70 000 lines a
   year, the next step is a per-day summary table maintained by the order,

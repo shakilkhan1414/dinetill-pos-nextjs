@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Updates Momobucks POS to a new version: backup -> stop -> new code (git pull
+  Updates DineTill POS to a new version: backup -> stop -> new code (git pull
   or a release zip) -> npm ci -> prisma migrate deploy -> build -> start ->
   health check. Stops at the first failure and prints the backup to restore.
 
@@ -11,7 +11,7 @@
   3. Creates logs\maintenance.lock (the scheduled task will not restart the
      app half-way) and stops the app (stop.ps1).
   4. Gets the new code: `git pull --ff-only` (default), or -ZipPath <release.zip>
-     which replaces the code folders but never apps\web\.env, uploads, logs.
+     which replaces the code folders but never .env, uploads, logs.
   5. npm ci, npm run db:deploy (migrate deploy - never reset), npm run build.
   6. Removes the lock, starts the app (scheduled task if installed, otherwise
      a hidden start.ps1) and waits for /api/health to say OK.
@@ -22,13 +22,13 @@
   changed, the old version is started again.
 
   -DryRun / -WhatIf: prints every step, runs backup.ps1 -DryRun (which writes
-  only a momobucks-dryrun-*.zip into -BackupFolder) and changes nothing else.
+  only a dinetill-dryrun-*.zip into -BackupFolder) and changes nothing else.
   Run in a normal (not administrator) PowerShell window.
 
 .EXAMPLE
-  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy\update.ps1 -BackupFolder D:\Momobucks\Backups
+  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy\update.ps1 -BackupFolder D:\DineTill\Backups
 .EXAMPLE
-  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy\update.ps1 -BackupFolder D:\Momobucks\Backups -ZipPath D:\Downloads\momobucks-pos-1.1.0.zip
+  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy\update.ps1 -BackupFolder D:\DineTill\Backups -ZipPath D:\Downloads\dinetill-pos-1.1.0.zip
 #>
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
@@ -53,10 +53,10 @@ $root = ''
 $stopped = $false
 
 function Start-App([string]$Root) {
-  $task = Get-ScheduledTask -TaskName $script:MomobucksTaskName -ErrorAction SilentlyContinue
+  $task = Get-ScheduledTask -TaskName $script:DineTillTaskName -ErrorAction SilentlyContinue
   if ($task) {
-    Start-ScheduledTask -TaskName $script:MomobucksTaskName
-    Write-Ok "Started the '$($script:MomobucksTaskName)' scheduled task."
+    Start-ScheduledTask -TaskName $script:DineTillTaskName
+    Write-Ok "Started the '$($script:DineTillTaskName)' scheduled task."
   } else {
     $start = Join-Path $PSScriptRoot 'start.ps1'
     Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$start`"", '-RepoRoot', "`"$Root`"") | Out-Null
@@ -67,7 +67,7 @@ function Start-App([string]$Root) {
 try {
   $root = Resolve-RepoRoot $RepoRoot
   if ($dry) { Write-Host 'DRY RUN: only a dry-run backup archive is written; nothing else changes.' -ForegroundColor Magenta }
-  Write-Host "Updating Momobucks POS in $root"
+  Write-Host "Updating DineTill POS in $root"
 
   # 1 ------------------------------------------------------------------
   $step = 'checks'
@@ -75,7 +75,7 @@ try {
   $node = Get-NodeInfo
   if (-not $node -or $node.Major -lt 22) { throw 'Node.js 22 is required (https://nodejs.org).' }
   Write-Ok "Node.js $($node.Version)"
-  if (-not [IO.Path]::IsPathRooted($BackupFolder)) { throw "BackupFolder must be a full path like D:\Momobucks\Backups" }
+  if (-not [IO.Path]::IsPathRooted($BackupFolder)) { throw "BackupFolder must be a full path like D:\DineTill\Backups" }
   $useGit = -not $ZipPath
   if ($useGit) {
     if (-not (Test-Path -LiteralPath (Join-Path $root '.git'))) { throw 'This folder is not a git checkout. Use -ZipPath <release.zip> instead.' }
@@ -102,14 +102,14 @@ try {
   $backupScript = Join-Path $root 'scripts\backup\backup.ps1'
   if (-not (Test-Path -LiteralPath $backupScript)) { $backupScript = Join-Path (Split-Path $PSScriptRoot -Parent) 'backup\backup.ps1' }
   $before = @{}
-  if (Test-Path -LiteralPath $BackupFolder) { foreach ($f in Get-ChildItem -LiteralPath $BackupFolder -File -Filter 'momobucks-*.zip') { $before[$f.Name] = $true } }
+  if (Test-Path -LiteralPath $BackupFolder) { foreach ($f in Get-ChildItem -LiteralPath $BackupFolder -File -Filter 'dinetill-*.zip') { $before[$f.Name] = $true } }
   $bArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $backupScript, '-BackupFolder', $BackupFolder, '-MysqlBin', $MysqlBin,
-    '-EnvFile', (Join-Path $root 'apps\web\.env'), '-UploadsDir', (Get-UploadsDir $root))
+    '-EnvFile', (Join-Path $root '.env'), '-UploadsDir', (Get-UploadsDir $root))
   if ($dry) { $bArgs += '-DryRun' }
   & powershell.exe @bArgs
   if ($LASTEXITCODE -ne 0) { throw "The backup failed (see $BackupFolder\backup.log). Nothing was changed." }
-  $new = @(Get-ChildItem -LiteralPath $BackupFolder -File -Filter 'momobucks-*.zip' | Where-Object { -not $before.ContainsKey($_.Name) } | Sort-Object LastWriteTime -Descending)
-  if ($new.Count -gt 0) { $backupZip = $new[0].FullName } else { $backupZip = '(newest momobucks-*.zip in ' + $BackupFolder + ')' }
+  $new = @(Get-ChildItem -LiteralPath $BackupFolder -File -Filter 'dinetill-*.zip' | Where-Object { -not $before.ContainsKey($_.Name) } | Sort-Object LastWriteTime -Descending)
+  if ($new.Count -gt 0) { $backupZip = $new[0].FullName } else { $backupZip = '(newest dinetill-*.zip in ' + $BackupFolder + ')' }
   Write-Ok "Backup: $backupZip"
 
   # 3 ------------------------------------------------------------------

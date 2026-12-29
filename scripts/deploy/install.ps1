@@ -1,13 +1,13 @@
 <#
 .SYNOPSIS
-  Guided first installation of Momobucks POS on the shop PC. Walks through a
+  Guided first installation of DineTill POS on the shop PC. Walks through a
   checklist and stops at the first problem with a plain-language message.
 
 .DESCRIPTION
   Steps (each is printed as it runs):
     1. Node.js 22 is installed.
-    2. apps\web\.env exists - if not, it is created from
-       apps\web\.env.production.example with your database connection and a
+    2. .env exists - if not, it is created from
+       .env.production.example with your database connection and a
        freshly generated AUTH_SECRET. An existing .env is never overwritten.
     3. The database account is not root-without-password and the database (MariaDB) answers.
     4. preflight.ps1 checks (warnings are shown, failures stop the install).
@@ -25,11 +25,11 @@
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy\install.ps1
 .EXAMPLE
-  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy\install.ps1 -DryRun -DatabaseUrl "mysql://momobucks:<password>@127.0.0.1:3306/momobucks" -AdminUsername owner
+  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy\install.ps1 -DryRun -DatabaseUrl "mysql://dinetill:<password>@127.0.0.1:3306/dinetill" -AdminUsername owner
 #>
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
-  # mysql://user:password@127.0.0.1:3306/momobucks - asked for when empty and .env does not exist yet.
+  # mysql://user:password@127.0.0.1:3306/dinetill - asked for when empty and .env does not exist yet.
   [string]$DatabaseUrl = '',
   # The first owner (Super Admin) account. Asked for when empty.
   [string]$AdminUsername = '',
@@ -61,11 +61,10 @@ function Read-Secret([string]$Prompt) {
 
 try {
   $root = Resolve-RepoRoot $RepoRoot
-  $webDir = Join-Path $root 'apps\web'
-  $envFile = Join-Path $webDir '.env'
-  $template = Join-Path $webDir '.env.production.example'
+  $envFile = Join-Path $root '.env'
+  $template = Join-Path $root '.env.production.example'
   if ($dry) { Write-Host 'DRY RUN: nothing will be installed, created or changed.' -ForegroundColor Magenta }
-  Write-Host "Momobucks POS installation in $root"
+  Write-Host "DineTill POS installation in $root"
 
   # 1 ------------------------------------------------------------------
   $step = 'Node.js check'
@@ -73,18 +72,18 @@ try {
   $node = Get-NodeInfo
   if (-not $node) { throw 'Node.js was not found. Install Node.js 22 LTS from https://nodejs.org (tick "Add to PATH"), then open a NEW PowerShell window and run this again.' }
   if ($node.Major -lt 22) { throw "Node.js $($node.Version) is too old. Install Node.js 22 LTS from https://nodejs.org." }
-  if ($node.Major -gt 22) { Write-Warn "Node.js $($node.Version): Momobucks is tested on Node.js 22 LTS." } else { Write-Ok "Node.js $($node.Version)" }
+  if ($node.Major -gt 22) { Write-Warn "Node.js $($node.Version): DineTill is tested on Node.js 22 LTS." } else { Write-Ok "Node.js $($node.Version)" }
   if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { throw 'npm was not found. Reinstall Node.js 22 LTS (npm comes with it).' }
-  if (-not (Test-Path -LiteralPath (Join-Path $root 'package.json'))) { throw "$root does not look like the Momobucks folder (package.json missing)." }
+  if (-not (Test-Path -LiteralPath (Join-Path $root 'package.json'))) { throw "$root does not look like the DineTill folder (package.json missing)." }
 
   # 2 ------------------------------------------------------------------
   $step = 'settings file'
-  Write-Step '2/8 Settings file apps\web\.env'
+  Write-Step '2/8 Settings file .env'
   if (Test-Path -LiteralPath $envFile) {
     Write-Ok '.env already exists: keeping it unchanged.'
     $envVals = Read-DotEnv $envFile
     $DatabaseUrl = [string]$envVals['DATABASE_URL']
-    if (-not $envVals['AUTH_SECRET']) { throw "AUTH_SECRET in $envFile is empty. Generate one (npx auth secret in apps\web) or delete .env and run install.ps1 again." }
+    if (-not $envVals['AUTH_SECRET']) { throw "AUTH_SECRET in $envFile is empty. Generate one (npx auth secret) or delete .env and run install.ps1 again." }
     if (-not $DatabaseUrl) { throw "DATABASE_URL in $envFile is empty." }
     # Re-applied on every run: only SYSTEM, Administrators and this account may read it.
     Protect-SecretFile $envFile -DryRun:$dry
@@ -92,14 +91,14 @@ try {
   } else {
     if (-not (Test-Path -LiteralPath $template)) { throw "Template not found: $template" }
     if (-not $DatabaseUrl) {
-      if ($dry) { throw 'DRY RUN needs -DatabaseUrl when apps\web\.env does not exist yet.' }
+      if ($dry) { throw 'DRY RUN needs -DatabaseUrl when .env does not exist yet.' }
       Write-Host '  Enter the database account you created (docs/INSTALLATION.md, step 3).'
       $dbHost = Read-Plain '  Database server' '127.0.0.1'
       $dbPort = Read-Plain '  Port' '3306'
-      $dbName = Read-Plain '  Database name' 'momobucks'
-      $dbUser = Read-Plain '  Database user' 'momobucks'
+      $dbName = Read-Plain '  Database name' 'dinetill'
+      $dbUser = Read-Plain '  Database user' 'dinetill'
       $dbPass = Read-Secret '  Database password (not shown)'
-      $DatabaseUrl = 'mysql://{0}:{1}@{2}:{3}/{4}' -f [Uri]::EscapeDataString($dbUser), [Uri]::EscapeDataString($dbPass), $dbHost, $dbPort, [Uri]::EscapeDataString($dbName) # check-secrets: ignore-line (built at run time, never stored)
+      $DatabaseUrl = 'mysql://{0}:{1}@{2}:{3}/{4}' -f [Uri]::EscapeDataString($dbUser), [Uri]::EscapeDataString($dbPass), $dbHost, $dbPort, [Uri]::EscapeDataString($dbName)
     }
     $null = Get-DbInfo $DatabaseUrl  # validates the format
     if ($dry) {
@@ -116,10 +115,10 @@ try {
   Write-Step '3/8 Database'
   $db = Get-DbInfo $DatabaseUrl
   if ($db.User -eq 'root' -and -not $db.HasPassword) {
-    throw 'The database account is root WITHOUT a password. That lets anyone change your data. Create the momobucks user with a password (docs/INSTALLATION.md, step 3) and put it in apps\web\.env.'
+    throw 'The database account is root WITHOUT a password. That lets anyone change your data. Create the dinetill user with a password (docs/INSTALLATION.md, step 3) and put it in .env.'
   }
   if (-not $db.HasPassword) { throw "Database user '$($db.User)' has no password. Give it one (docs/INSTALLATION.md, step 3)." }
-  if ($db.User -eq 'root') { Write-Warn 'Connecting as root. A dedicated momobucks user is safer (docs/DEPLOYMENT.md).' }
+  if ($db.User -eq 'root') { Write-Warn 'Connecting as root. A dedicated dinetill user is safer (docs/DEPLOYMENT.md).' }
   if (Test-TcpPort $db.Host $db.Port 3000) { Write-Ok "The database answers on $($db.Host):$($db.Port)." }
   elseif ($dry) { Write-Warn "The database does not answer on $($db.Host):$($db.Port) (a real install would stop here)." }
   else { throw "The database does not answer on $($db.Host):$($db.Port). Start it (Services: MariaDB, or XAMPP Control Panel > MySQL > Start) and run install.ps1 again." }
@@ -149,11 +148,11 @@ try {
   $step = 'production seed'
   Write-Step '7/8 Roles, permissions, settings and the owner account (db:seed:prod)'
   if ($dry) {
-    Write-Dry "run 'npm run db:seed:prod -w apps/web'; only if no owner account exists yet, ask for the owner username and password and run it again with INITIAL_ADMIN_USERNAME / INITIAL_ADMIN_PASSWORD (in memory only)"
+    Write-Dry "run 'npm run db:seed:prod'; only if no owner account exists yet, ask for the owner username and password and run it again with INITIAL_ADMIN_USERNAME / INITIAL_ADMIN_PASSWORD (in memory only)"
   } else {
     # First without owner credentials: when an owner already exists (a re-run)
     # the seed finishes and nothing is asked.
-    $first = Invoke-Captured -Exe 'npm' -Arguments @('run', 'db:seed:prod', '-w', 'apps/web') -WorkingDirectory $root -Env @{
+    $first = Invoke-Captured -Exe 'npm' -Arguments @('run', 'db:seed:prod') -WorkingDirectory $root -Env @{
       NODE_ENV = 'production'; INITIAL_ADMIN_USERNAME = ''; INITIAL_ADMIN_PASSWORD = ''
     }
     if ($first.Code -eq 0) {
@@ -177,10 +176,10 @@ try {
         $adminPassword = $p1
         break
       }
-      Invoke-Checked -Exe 'npm' -Arguments @('run', 'db:seed:prod', '-w', 'apps/web') -WorkingDirectory $root -Env @{
+      Invoke-Checked -Exe 'npm' -Arguments @('run', 'db:seed:prod') -WorkingDirectory $root -Env @{
         NODE_ENV               = 'production'
         INITIAL_ADMIN_USERNAME = $AdminUsername
-        INITIAL_ADMIN_PASSWORD = $adminPassword # check-secrets: ignore-line (built at run time, never stored)
+        INITIAL_ADMIN_PASSWORD = $adminPassword
       }
       $adminPassword = ''
       Write-Ok "Owner account '$AdminUsername' is ready."
@@ -200,7 +199,7 @@ try {
   Write-Host '  1. Start the app:            powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy\start.ps1'
   Write-Host "  2. Open http://localhost:$((Get-ServerSettings $root).Port) and sign in as '$AdminUsername'; choose your own password."
   Write-Host '  3. Start automatically:      powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy\install-service-task.ps1'
-  Write-Host '  4. Set up the printer bridge and the daily backup.'
+  Write-Host '  4. Set up the receipt printer and the daily backup.'
   exit 0
 } catch {
   Write-Host ''

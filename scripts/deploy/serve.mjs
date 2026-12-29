@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * Runs `next start` for apps/web and writes its output to a log file that is
+ * Runs `next start` for the app and writes its output to a log file that is
  * rotated by size. Used by scripts/deploy/start.ps1 (one process tree per
  * installation; stop.ps1 finds it by this file's path).
  *
- *   node scripts/deploy/serve.mjs --cwd apps/web --log logs/web.log
+ *   node scripts/deploy/serve.mjs --cwd . --log logs/web.log
  *        [--max-bytes 10485760] [--keep 5] -- start -p 3000 -H 0.0.0.0
  *
  * Everything after `--` is passed to the Next.js CLI. `--command <file>`

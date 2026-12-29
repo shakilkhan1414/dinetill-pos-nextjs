@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
-  Checks that this PC is ready to run Momobucks safely, without changing
-  anything: Node.js; apps\web\.env completeness and that only SYSTEM,
+  Checks that this PC is ready to run DineTill safely, without changing
+  anything: Node.js; .env completeness and that only SYSTEM,
   Administrators and the owner can read it; the database account; live logins
   (root without a password and the app user with a wrong password must both be
   refused, which also detects skip-grant-tables); the server type and version;
@@ -34,7 +34,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'common.ps1')
 
 $root = Resolve-RepoRoot $RepoRoot
-if (-not $EnvFile) { $EnvFile = Join-Path $root 'apps\web\.env' }
+if (-not $EnvFile) { $EnvFile = Join-Path $root '.env' }
 if ($MyIni.Count -eq 0) {
   $MyIni = @()
   foreach ($base in @($env:ProgramFiles, ${env:ProgramFiles(x86)})) {
@@ -51,7 +51,7 @@ Write-Step 'Node.js'
 $node = Get-NodeInfo
 if (-not $node) { Fail 'Node.js not found. Install Node.js 22 LTS from https://nodejs.org and open a new PowerShell window.' }
 elseif ($node.Major -lt 22) { Fail "Node.js $($node.Version) is too old. Install Node.js 22 LTS." }
-elseif ($node.Major -gt 22) { Warn "Node.js $($node.Version): Momobucks is tested on Node.js 22 LTS." }
+elseif ($node.Major -gt 22) { Warn "Node.js $($node.Version): DineTill is tested on Node.js 22 LTS." }
 else { Write-Ok "Node.js $($node.Version) ($($node.Path))" }
 
 Write-Step "Settings file ($EnvFile)"
@@ -59,7 +59,7 @@ $envVals = Read-DotEnv $EnvFile
 $db = $null
 $dbPassword = ''
 if (-not (Test-Path -LiteralPath $EnvFile)) {
-  Fail 'apps\web\.env is missing. Run scripts\deploy\install.ps1 (it creates it).'
+  Fail '.env is missing. Run scripts\deploy\install.ps1 (it creates it).'
 } else {
   $exposed = @(Get-SecretFileExposure $EnvFile)
   if ($exposed.Count -gt 0) {
@@ -75,7 +75,7 @@ if (-not (Test-Path -LiteralPath $EnvFile)) {
     } catch { Fail "DATABASE_URL: $($_.Exception.Message)" }
   }
   $secret = [string]$envVals['AUTH_SECRET']
-  if (-not $secret) { Fail 'AUTH_SECRET is empty. Generate one: npx auth secret (in apps\web), or re-run install.ps1.' }
+  if (-not $secret) { Fail 'AUTH_SECRET is empty. Generate one: npx auth secret, or re-run install.ps1.' }
   elseif ($secret.Length -lt 32) { Fail 'AUTH_SECRET is too short (use 32+ random bytes).' }
   else { Write-Ok 'AUTH_SECRET is set.' }
   if ($envVals['AUTH_URL']) {
@@ -93,8 +93,8 @@ if (-not (Test-Path -LiteralPath $EnvFile)) {
 
 Write-Step 'Database account'
 if ($db) {
-  if ($db.User -eq 'root' -and -not $db.HasPassword) { Fail 'The app connects as root WITHOUT a password. Create the momobucks user (docs/DEPLOYMENT.md, "Secure database setup").' }
-  elseif ($db.User -eq 'root') { Warn 'The app connects as root. Use a dedicated momobucks user with only the rights it needs.' }
+  if ($db.User -eq 'root' -and -not $db.HasPassword) { Fail 'The app connects as root WITHOUT a password. Create the dinetill user (docs/DEPLOYMENT.md, "Secure database setup").' }
+  elseif ($db.User -eq 'root') { Warn 'The app connects as root. Use a dedicated dinetill user with only the rights it needs.' }
   elseif (-not $db.HasPassword) { Fail "Database user '$($db.User)' has no password in DATABASE_URL." }
   else { Write-Ok "Dedicated user '$($db.User)' with a password, database '$($db.Database)'." }
   if ($db.Host -ne '127.0.0.1' -and $db.Host -ne 'localhost') { Warn "Database host is $($db.Host): make sure that connection is on a trusted network." }
@@ -147,12 +147,9 @@ if (-not $SkipPortChecks) {
   if ($appPids.Count -eq 0) { Write-Ok "Port $port is free for the app." }
   else {
     $h = Get-AppHealth $port 3
-    if ($h.Status -eq 200 -or $h.Status -eq 503) { Write-Ok "Port $($port): Momobucks is already running there." }
-    else { Fail "Port $port is used by another program (process $($appPids -join ', ')). Close it or change PORT in apps\web\.env." }
+    if ($h.Status -eq 200 -or $h.Status -eq 503) { Write-Ok "Port $($port): DineTill is already running there." }
+    else { Fail "Port $port is used by another program (process $($appPids -join ', ')). Close it or change PORT in .env." }
   }
-  $bridgePids = @(Get-ListeningPids 17777)
-  if ($bridgePids.Count -eq 0) { Write-Note 'Port 17777 (print bridge) is free: the bridge is not running yet.' }
-  else { Write-Ok 'Port 17777 is in use (normally the print bridge).' }
 }
 
 Write-Step 'Firewall (information only, nothing is changed)'
@@ -162,8 +159,8 @@ if ($bindAddr -eq '127.0.0.1') {
 } else {
   Write-Note 'Tablets / other PCs need an inbound rule for the app port on the PRIVATE network profile only.'
   Write-Note 'An administrator can add it once (see docs/INSTALLATION.md, "Tablets and other PCs"):'
-  Write-Note ("  New-NetFirewallRule -DisplayName 'Momobucks POS' -Direction Inbound -Protocol TCP -LocalPort {0} -Profile Private -Action Allow" -f (Get-ServerSettings $root).Port)
-  Write-Note 'Never open 3306 (MySQL) or 17777 (print bridge) in the firewall.'
+  Write-Note ("  New-NetFirewallRule -DisplayName 'DineTill POS' -Direction Inbound -Protocol TCP -LocalPort {0} -Profile Private -Action Allow" -f (Get-ServerSettings $root).Port)
+  Write-Note 'Never open 3306 (MySQL) in the firewall.'
 }
 
 Write-Host ''

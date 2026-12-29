@@ -1,18 +1,17 @@
 <#
 .SYNOPSIS
-  Shows whether Momobucks is healthy: web app and database (/api/health),
-  print bridge, scheduled tasks, newest backup and the end of the log.
+  Shows whether DineTill is healthy: web app and database (/api/health),
+  scheduled tasks, newest backup and the end of the log.
   Read-only: changes nothing. Exit code 0 = app and database up, 1 = not.
 
 .EXAMPLE
-  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy\status.ps1 -BackupFolder D:\Momobucks\Backups
+  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy\status.ps1 -BackupFolder D:\DineTill\Backups
 #>
 [CmdletBinding()]
 param(
   [string]$RepoRoot = '',
   [string]$BackupFolder = '',
   [ValidateRange(0, 200)][int]$LogLines = 15,
-  [int]$BridgePort = 17777,
   [switch]$DryRun
 )
 
@@ -43,16 +42,8 @@ if (Test-Path -LiteralPath (Get-MaintenanceLockPath $root)) {
   Write-Warn 'Maintenance lock is set (logs\maintenance.lock): the scheduled task will not start the app. start.ps1 by hand clears it.'
 }
 
-Write-Step "Print bridge (port $BridgePort)"
-try {
-  $b = Invoke-RestMethod -Uri "http://127.0.0.1:$BridgePort/health" -UseBasicParsing -TimeoutSec 3
-  Write-Ok "Bridge running (version $($b.version))."
-} catch {
-  Write-Warn 'Bridge not answering. Receipts fall back to browser printing. See docs/OPERATIONS.md (printer is down).'
-}
-
 Write-Step 'Scheduled tasks'
-foreach ($name in @($script:MomobucksTaskName, $script:BridgeTaskName, $script:BackupTaskName)) {
+foreach ($name in @($script:DineTillTaskName, $script:BackupTaskName)) {
   $t = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
   if (-not $t) { Write-Note "'$name': not installed"; continue }
   $info = Get-ScheduledTaskInfo -TaskName $name -ErrorAction SilentlyContinue
@@ -64,8 +55,8 @@ foreach ($name in @($script:MomobucksTaskName, $script:BridgeTaskName, $script:B
 if ($BackupFolder) {
   Write-Step "Backups in $BackupFolder"
   if (Test-Path -LiteralPath $BackupFolder) {
-    $newest = Get-ChildItem -LiteralPath $BackupFolder -File -Filter 'momobucks-*.zip' |
-      Where-Object { $_.Name -match '^momobucks-\d{8}-\d{4}\.zip$' } |
+    $newest = Get-ChildItem -LiteralPath $BackupFolder -File -Filter 'dinetill-*.zip' |
+      Where-Object { $_.Name -match '^dinetill-\d{8}-\d{4}\.zip$' } |
       Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if ($newest) {
       $age = (Get-Date) - $newest.LastWriteTime

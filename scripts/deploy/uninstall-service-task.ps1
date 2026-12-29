@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Removes the "Momobucks POS Server" scheduled task and stops the app it
+  Removes the "DineTill POS Server" scheduled task and stops the app it
   started. Data, settings and logs are kept. -DryRun / -WhatIf show what would
   be removed. Run from the same Windows account that installed the task.
 
@@ -9,7 +9,7 @@
 #>
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
-  [string]$TaskName = 'Momobucks POS Server',
+  [string]$TaskName = 'DineTill POS Server',
   [string]$RepoRoot = '',
   [switch]$DryRun
 )
@@ -35,7 +35,7 @@ try {
   $stopArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'stop.ps1'), '-RepoRoot', $root)
   if ($dry) { $stopArgs += '-DryRun' }
   & powershell.exe @stopArgs
-  Write-Note 'Data, apps\web\.env and logs were kept.'
+  Write-Note 'Data, .env and logs were kept.'
   exit 0
 } catch {
   Write-Bad $_.Exception.Message

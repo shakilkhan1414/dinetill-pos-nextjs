@@ -5,7 +5,7 @@
   -WhatIf shows what would be removed.
 #>
 [CmdletBinding(SupportsShouldProcess = $true)]
-param([string]$TaskName = 'Momobucks POS Backup')
+param([string]$TaskName = 'DineTill POS Backup')
 
 $ErrorActionPreference = 'Stop'
 $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue

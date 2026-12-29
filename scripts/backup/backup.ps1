@@ -1,30 +1,30 @@
 <#
 .SYNOPSIS
-  Momobucks POS backup: dumps the app database and the uploaded images into
-  <BackupFolder>\momobucks-YYYYMMDD-HHMM.zip, then deletes archives older than
+  DineTill POS backup: dumps the app database and the uploaded images into
+  <BackupFolder>\dinetill-YYYYMMDD-HHMM.zip, then deletes archives older than
   -KeepDays. Windows PowerShell 5.1 compatible.
 
 .DESCRIPTION
   - mariadb-dump or mysqldump (from -MysqlBin, default C:\xampp\mysql\bin) with
     --single-transaction --routines --default-character-set=utf8mb4, for the
-    app database only (read from DATABASE_URL in apps\web\.env unless
+    app database only (read from DATABASE_URL in .env unless
     -DatabaseUrl is given). The password is passed via MYSQL_PWD, never on the
     command line or in the log.
-  - The uploads folder (UPLOAD_DIR from .env, relative to apps\web; default
-    apps\web\storage\uploads: product images, expense receipts) is copied
+  - The uploads folder (UPLOAD_DIR from .env, relative to the app folder; default
+    storage\uploads: product images, expense receipts) is copied
     into the archive under uploads\.
-  - Archives named momobucks-*.zip older than -KeepDays days are deleted.
+  - Archives named dinetill-*.zip older than -KeepDays days are deleted.
   - Every run appends to <BackupFolder>\backup.log. Exit code 0 = success,
     1 = failure (see the log).
 
   -DryRun skips mysqldump (writes a placeholder .sql instead) and only logs which
   old archives would be deleted; it still writes an archive, named
-  momobucks-dryrun-YYYYMMDD-HHMM.zip so neither the app's Backup tab nor the
+  dinetill-dryrun-YYYYMMDD-HHMM.zip so neither the app's Backup tab nor the
   retention step ever mistakes it for a real backup, so the folder and zip
   steps can be tested safely.
 
 .EXAMPLE
-  powershell -NoProfile -ExecutionPolicy Bypass -File backup.ps1 -BackupFolder D:\Momobucks\Backups -KeepDays 30
+  powershell -NoProfile -ExecutionPolicy Bypass -File backup.ps1 -BackupFolder D:\DineTill\Backups -KeepDays 30
 #>
 [CmdletBinding()]
 param(
@@ -39,9 +39,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-if (-not $EnvFile) { $EnvFile = Join-Path $repoRoot 'apps\web\.env' }
+if (-not $EnvFile) { $EnvFile = Join-Path $repoRoot '.env' }
 if (-not $UploadsDir) {
-  # Same rule as the app (src/server/uploads.ts): UPLOAD_DIR from .env, relative to apps\web.
+  # Same rule as the app (src/server/uploads.ts): UPLOAD_DIR from .env, relative to the app folder.
   $UploadsDir = 'storage\uploads'
   if (Test-Path -LiteralPath $EnvFile) {
     foreach ($l in Get-Content -LiteralPath $EnvFile) {
@@ -49,7 +49,7 @@ if (-not $UploadsDir) {
     }
   }
   $UploadsDir = $UploadsDir.Replace('/', '\')
-  if (-not [System.IO.Path]::IsPathRooted($UploadsDir)) { $UploadsDir = Join-Path (Join-Path $repoRoot 'apps\web') $UploadsDir }
+  if (-not [System.IO.Path]::IsPathRooted($UploadsDir)) { $UploadsDir = Join-Path $repoRoot $UploadsDir }
 }
 
 $logFile = $null
@@ -88,8 +88,8 @@ try {
   Invoke-LogRotation $logFile
 
   $stamp = Get-Date -Format 'yyyyMMdd-HHmm'
-  # A dry run's archive must never look like a real backup (Settings -> Backup lists momobucks-YYYYMMDD-HHMM.zip only).
-  $base = if ($DryRun) { "momobucks-dryrun-$stamp" } else { "momobucks-$stamp" }
+  # A dry run's archive must never look like a real backup (Settings -> Backup lists dinetill-YYYYMMDD-HHMM.zip only).
+  $base = if ($DryRun) { "dinetill-dryrun-$stamp" } else { "dinetill-$stamp" }
   $zip = Join-Path $BackupFolder "$base.zip"
   $workDir = Join-Path $BackupFolder "$base.tmp"
   Write-Log ("Backup started{0} -> {1}" -f $(if ($DryRun) { ' (DRY RUN)' } else { '' }), $zip)
@@ -110,7 +110,7 @@ try {
     "--host=$($uri.Host)", "--port=$dbPort", "--user=$dbUser",
     '--single-transaction', '--routines', '--triggers', '--default-character-set=utf8mb4',
     # No tablespace info: MySQL 8.0.21+ would need the global PROCESS privilege for it,
-    # which the least-privilege momobucks user does not have (docs/DEPLOYMENT.md).
+    # which the least-privilege dinetill user does not have (docs/DEPLOYMENT.md).
     '--no-tablespaces',
     "--result-file=$sqlFile", $dbName
   )
@@ -159,7 +159,7 @@ try {
   # --- retention --------------------------------------------------------
   $cutoff = (Get-Date).AddDays(-$KeepDays)
   $old = Get-ChildItem -LiteralPath $BackupFolder -File |
-    Where-Object { $_.Name -match '^momobucks-\d{8}-\d{4}\.zip$' -and $_.LastWriteTime -lt $cutoff -and $_.FullName -ne $zip }
+    Where-Object { $_.Name -match '^dinetill-\d{8}-\d{4}\.zip$' -and $_.LastWriteTime -lt $cutoff -and $_.FullName -ne $zip }
   foreach ($f in $old) {
     if ($DryRun) {
       Write-Log "DRY RUN: would delete $($f.Name)"

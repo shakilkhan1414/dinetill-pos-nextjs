@@ -9,7 +9,7 @@
  *   node scripts/maintenance/cleanup-uploads.mjs --apply    deletes the listed files
  *   --min-age-days <n>   only files older than n days count (default 7; a file
  *                        uploaded a moment ago may not be saved to its row yet)
- *   --env <path>         env file with DATABASE_URL / UPLOAD_DIR (default apps/web/.env)
+ *   --env <path>         env file with DATABASE_URL / UPLOAD_DIR (default .env)
  *
  * Only regular files directly inside the known kind folders
  * (categories, products, receipts) are considered; symbolic links and
@@ -87,7 +87,7 @@ async function main() {
   const minAgeDays = Number(opt("--min-age-days", DEFAULT_MIN_AGE_DAYS));
   if (!Number.isFinite(minAgeDays) || minAgeDays < 0) throw new Error("--min-age-days must be a number >= 0");
   const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-  const appDir = path.join(repo, "apps/web");
+  const appDir = repo;
   const env = { ...parseEnv(path.resolve(opt("--env", path.join(appDir, ".env")))), ...process.env };
   if (!env.DATABASE_URL) throw new Error("DATABASE_URL is not set (and not in the env file)");
   const root = path.resolve(appDir, env.UPLOAD_DIR || "storage/uploads");

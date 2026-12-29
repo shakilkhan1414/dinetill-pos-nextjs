@@ -1,6 +1,6 @@
 # Deployment and maintenance (technical)
 
-For the person who installs, secures, updates and restores Momobucks. The step-by-step first installation for the owner is [INSTALLATION.md](INSTALLATION.md); everyday use is [OPERATIONS.md](OPERATIONS.md).
+For the person who installs, secures, updates and restores DineTill. The step-by-step first installation for the owner is [INSTALLATION.md](INSTALLATION.md); everyday use is [OPERATIONS.md](OPERATIONS.md).
 
 ## Production architecture
 
@@ -8,43 +8,39 @@ One till PC runs everything:
 
 ```text
  Browser on the till PC ---- http://localhost:3000 ----+
- Browsers on tablets/PCs --- http://SHOP-PC:3000 ------+--> Momobucks web app (Next.js, "next start")
-                                                       |     C:\Momobucks\POS, task "Momobucks POS Server"
+ Browsers on tablets/PCs --- http://SHOP-PC:3000 ------+--> DineTill web app (Next.js, "next start")
+                                                       |     C:\DineTill\POS, task "DineTill POS Server"
                                                        |     log: logs\web.log
                                                        +--> MariaDB (current LTS) on 127.0.0.1:3306
-                                                             database "momobucks", user "momobucks"
- Browser on the till PC ---- http://127.0.0.1:17777 -----> Print bridge (Node.js), task "Momobucks Print Bridge"
-                                                             C:\ProgramData\Momobucks\print-bridge
-                                                             -> USB (Windows spooler) / Bluetooth (COM) / LAN printer
- Task "Momobucks POS Backup" (daily) ------------------> scripts\backup\backup.ps1 -> D:\Momobucks\Backups\*.zip
+                                                             database "dinetill", user "dinetill"
+ Task "DineTill POS Backup" (daily) ------------------> scripts\backup\backup.ps1 -> D:\DineTill\Backups\*.zip
 ```
 
 | Piece | Runs as | Started by | Data / logs |
 | --- | --- | --- | --- |
 | Web app | the owner's Windows account, limited rights, no window (task logon type S4U) | `scripts\deploy\install-service-task.ps1` task: at logon and every 5 minutes if not running | `logs\web.log` (rotated at 10 MB, 5 old files) |
 | Database | Windows service `MariaDB` (XAMPP: `mysql`) | Windows | `C:\Program Files\MariaDB <version>\data` (database files, `my.ini`, error log `<PC name>.err`) |
-| Print bridge | the till's Windows account, at its logon, hidden | `install-bridge.ps1` task: at logon and every 5 minutes if not running | `%APPDATA%\MomobucksPrintBridge\` (config, token, `bridge.log`) |
 | Backup | the owner's account, limited rights (S4U) | `scripts\backup\install-backup-task.ps1` task, daily | `<backup folder>\backup.log` |
 
-None of these needs administrator rights while running. Administrator rights are only needed once: to protect the folders (`icacls`), to add the firewall rule, and to install the bridge into `C:\ProgramData`.
+None of these needs administrator rights while running. Administrator rights are only needed once: to protect the folders (`icacls`) and to add the firewall rule.
 
-**Who can read what.** `C:\Momobucks` and the backup folder are restricted to SYSTEM, Administrators and the owner's account ([INSTALLATION.md, steps 4 and 9](INSTALLATION.md#step-4-put-the-momobucks-files-on-the-pc)); `install.ps1` additionally removes inherited permissions from `apps\web\.env` (SYSTEM, Administrators and the current user only) on every run, and `preflight.ps1` fails when Users, Everyone or Authenticated Users can read `.env`. A cashier with their own standard Windows account therefore cannot read the database password, `AUTH_SECRET` or the backups. A cashier who uses the owner's Windows account can: never share that account.
+**Who can read what.** `C:\DineTill` and the backup folder are restricted to SYSTEM, Administrators and the owner's account ([INSTALLATION.md, steps 4 and 9](INSTALLATION.md#step-4-put-the-dinetill-files-on-the-pc)); `install.ps1` additionally removes inherited permissions from `.env` (SYSTEM, Administrators and the current user only) on every run, and `preflight.ps1` fails when Users, Everyone or Authenticated Users can read `.env`. A cashier with their own standard Windows account therefore cannot read the database password, `AUTH_SECRET` or the backups. A cashier who uses the owner's Windows account can: never share that account.
 
 ## Environment variables
 
-`apps\web\.env` on the till PC. `scripts\deploy\install.ps1` creates it from [apps/web/.env.production.example](../apps/web/.env.production.example). Empty required values make the app refuse to start (fail-closed).
+`.env` on the till PC. `scripts\deploy\install.ps1` creates it from [.env.production.example](../.env.production.example). Empty required values make the app refuse to start (fail-closed).
 
 | Key | Required | Example | Purpose |
 | --- | --- | --- | --- |
-| `DATABASE_URL` | yes | `mysql://momobucks:<password>@127.0.0.1:3306/momobucks` | Database connection. A dedicated user with a password; URL-encode special characters (`@` = `%40`, `#` = `%23`, `:` = `%3A`, `/` = `%2F`). |
-| `AUTH_SECRET` | yes | 44 random base64 characters | Signs and encrypts session cookies. Generated by `install.ps1` (or `npx auth secret` in `apps\web`). Changing it signs everybody out. Never reuse the development one. |
+| `DATABASE_URL` | yes | `mysql://dinetill:<password>@127.0.0.1:3306/dinetill` | Database connection. A dedicated user with a password; URL-encode special characters (`@` = `%40`, `#` = `%23`, `:` = `%3A`, `/` = `%2F`). |
+| `AUTH_SECRET` | yes | 44 random base64 characters | Signs and encrypts session cookies. Generated by `install.ps1` (or `npx auth secret`). Changing it signs everybody out. Never reuse the development one. |
 | `AUTH_URL` | only behind HTTPS | `https://pos.example.com` | Canonical public address. When it starts with `https://`, HSTS is sent. The security headers are fixed **at build time**: set or change it, then run `npm run build` and restart. Leave it unset (commented out) on a plain LAN. |
 | `TRUST_PROXY` | no (default `false`) | `true` | Set to `true` only when the app is reachable **solely** through a reverse proxy you control. Only then is the per-IP sign-in block enforced (20 failed attempts in 15 minutes from one address, or one IPv6 /64, block further wrong passwords from it; a correct password always signs in). Without it the client address is only recorded in the login log (a client can fake `X-Forwarded-For` when talking to `next start` directly), and the per-account lockout still applies. |
 | `TRUST_PROXY_HOPS` | no (default `1`) | `1` | Read only with `TRUST_PROXY=true`. The number of trusted proxies in front of the app (1 to 10; anything invalid counts as 1). The client address is the N-th `X-Forwarded-For` entry **counted from the right**: 1 is the entry appended by the single proxy. Entries further left are client-controlled. Set it to the real number of proxies, never higher. |
 | `PORT` | no (default `3000`) | `3000` | Port used by `scripts\deploy\start.ps1`. |
 | `BIND_ADDRESS` | no (default `0.0.0.0`) | `127.0.0.1` | Only two values are supported: `0.0.0.0` = reachable from the shop network; `127.0.0.1` = this PC only (use this behind a reverse proxy). `preflight.ps1` fails on anything else. |
-| `UPLOAD_DIR` | no (default `apps/web/storage/uploads`) | `D:/Momobucks/uploads` | Uploaded product images and expense receipts; a relative value is relative to `apps\web`. `backup.ps1` and `update.ps1` read it from `.env` and back the folder up with the database. Restrict it like `C:\Momobucks` (it holds expense receipts). |
-| `INITIAL_ADMIN_USERNAME`, `INITIAL_ADMIN_PASSWORD` | install only | `owner` | Read once by `npm run db:seed:prod -w apps/web` to create the first Super Admin (must change the password at first sign-in). `install.ps1` passes them in memory; never keep them in `.env` (`preflight.ps1` warns). Ignored once an active Super Admin exists. |
+| `UPLOAD_DIR` | no (default `storage/uploads`) | `D:/DineTill/uploads` | Uploaded product images and expense receipts; a relative value is relative to the app folder. `backup.ps1` and `update.ps1` read it from `.env` and back the folder up with the database. Restrict it like `C:\DineTill` (it holds expense receipts). |
+| `INITIAL_ADMIN_USERNAME`, `INITIAL_ADMIN_PASSWORD` | install only | `owner` | Read once by `npm run db:seed:prod` to create the first Super Admin (must change the password at first sign-in). `install.ps1` passes them in memory; never keep them in `.env` (`preflight.ps1` warns). Ignored once an active Super Admin exists. |
 
 `NODE_ENV=production` is set by `next start` (and `scripts\deploy\serve.mjs`). Development-only keys (`DATABASE_URL_TEST`, `SHADOW_DATABASE_URL`) do not belong on the till PC.
 
@@ -58,7 +54,7 @@ Behaviour worth knowing in production:
 
 ## Secure database setup
 
-Momobucks must never use `root`, and the database server must never run open.
+DineTill must never use `root`, and the database server must never run open.
 
 1. **No `skip-grant-tables`.** Make sure no line `skip-grant-tables` exists under `[mysqld]` in the server's option file, and restart the service after changing it.
    - MariaDB: `C:\Program Files\MariaDB <version>\data\my.ini`.
@@ -68,12 +64,12 @@ Momobucks must never use `root`, and the database server must never run open.
 4. **A least-privilege app user.** As in [INSTALLATION.md, step 3](INSTALLATION.md#step-3-create-the-database-and-its-user):
 
    ```sql
-   CREATE DATABASE momobucks CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-   CREATE USER 'momobucks'@'localhost' IDENTIFIED BY '<strong app password>';
-   CREATE USER 'momobucks'@'127.0.0.1' IDENTIFIED BY '<strong app password>';
+   CREATE DATABASE dinetill CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+   CREATE USER 'dinetill'@'localhost' IDENTIFIED BY '<strong app password>';
+   CREATE USER 'dinetill'@'127.0.0.1' IDENTIFIED BY '<strong app password>';
    GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, DROP, INDEX, REFERENCES,
          CREATE TEMPORARY TABLES, LOCK TABLES, SHOW VIEW, TRIGGER
-     ON momobucks.* TO 'momobucks'@'localhost', 'momobucks'@'127.0.0.1';
+     ON dinetill.* TO 'dinetill'@'localhost', 'dinetill'@'127.0.0.1';
    FLUSH PRIVILEGES;
    ```
 
@@ -85,18 +81,18 @@ Momobucks must never use `root`, and the database server must never run open.
 
    The user has no rights on any other database and no global rights. Both `localhost` and `127.0.0.1` are created because the server treats them as different hosts. If a future migration needs another privilege, `npm run db:deploy` stops with "command denied" and changes nothing for that migration; grant it and run the update again.
 5. **Check it.** `scripts\deploy\preflight.ps1` (read-only) checks exactly this:
-   - `apps\web\.env`: present; not readable by Users / Everyone / Authenticated Users (FAIL, with the `icacls` fix); `DATABASE_URL` set; `AUTH_SECRET` at least 32 characters; `BIND_ADDRESS` is `0.0.0.0` or `127.0.0.1`; warns about `INITIAL_ADMIN_*` or development keys left in it, a non-https `AUTH_URL`, and `TRUST_PROXY=true`.
+   - `.env`: present; not readable by Users / Everyone / Authenticated Users (FAIL, with the `icacls` fix); `DATABASE_URL` set; `AUTH_SECRET` at least 32 characters; `BIND_ADDRESS` is `0.0.0.0` or `127.0.0.1`; warns about `INITIAL_ADMIN_*` or development keys left in it, a non-https `AUTH_URL`, and `TRUST_PROXY=true`.
    - The account in `DATABASE_URL`: FAIL for root without a password or any user without a password, WARN for root or a non-local host.
    - The server answers on its port, and its type and version (INFO, read from the server greeting without logging in).
    - Live logins with `mariadb.exe`/`mysql.exe` (found in `C:\Program Files\MariaDB *\bin`, MySQL or XAMPP folders, or `-MysqlBin`): **FAIL** when the server accepts `root` with no password, or the app user with a deliberately wrong password (both happen with `skip-grant-tables`); FAIL when the app user cannot sign in with the password from `.env`. WARN when no client program is found (checks skipped).
    - Every `my.ini` found (MariaDB `data` folders, XAMPP, MySQL; or `-MyIni <path>`): FAIL on `skip-grant-tables`, WARN when `bind-address` is missing or not `127.0.0.1`; WARN when no `my.ini` is found at all.
-   - Node.js 22, the app and bridge ports, and firewall advice (nothing is changed).
+   - Node.js 22, the app's port, and firewall advice (nothing is changed).
 
 ### Which database
 
 | | **MariaDB, current LTS (recommended, tested)** | XAMPP MariaDB 10.4 | MySQL 8.4 LTS (**untested** alternative) |
 | --- | --- | --- | --- |
-| Status | developed and tested with MariaDB | works; end of life, no security fixes | not tested with Momobucks |
+| Status | developed and tested with MariaDB | works; end of life, no security fixes | not tested with DineTill |
 | Windows service | `MariaDB` (MSI installer) | only after ticking **Svc** in the XAMPP Control Panel (as administrator) | `MySQL84` |
 | Root password | set in the installer | **none by default** - you must set one | set in the installer |
 | `backup.ps1 -MysqlBin` | `C:\Program Files\MariaDB <version>\bin` | `C:\xampp\mysql\bin` (the default) | `C:\Program Files\MySQL\MySQL Server 8.4\bin` |
@@ -104,7 +100,7 @@ Momobucks must never use `root`, and the database server must never run open.
 
 **MySQL 8.4 (untested).** The app connects with the MariaDB driver without TLS. MySQL's default `caching_sha2_password` authentication then needs the server's RSA key, and after a MySQL restart sign-in can fail with "RSA public key is not available client side". If you still choose MySQL 8.4 (MySQL 8.0 reached end of life in April 2026):
 
-- either add `?allowPublicKeyRetrieval=true` to `DATABASE_URL` (`mysql://momobucks:<password>@127.0.0.1:3306/momobucks?allowPublicKeyRetrieval=true`) and **check** that `npm run db:deploy`, `backup.ps1` and a sign-in still work, including after restarting the MySQL service;
+- either add `?allowPublicKeyRetrieval=true` to `DATABASE_URL` (`mysql://dinetill:<password>@127.0.0.1:3306/dinetill?allowPublicKeyRetrieval=true`) and **check** that `npm run db:deploy`, `backup.ps1` and a sign-in still work, including after restarting the MySQL service;
 - or create the user `IDENTIFIED WITH mysql_native_password BY '<password>'` (in MySQL 8.4 this plugin is off by default: add `mysql_native_password=ON` under `[mysqld]` first).
 
 **Memory setting (all MariaDB/MySQL choices).** XAMPP ships `innodb_buffer_pool_size=16M`, far too small for a year of sales (see [PERFORMANCE.md](PERFORMANCE.md)). Under `[mysqld]` in `my.ini` set `innodb_buffer_pool_size=512M` (or about 25 % of the PC's RAM), then restart the database service.
@@ -117,7 +113,7 @@ On a closed shop LAN, plain HTTP is acceptable (sessions use httpOnly cookies; t
 
 The simplest option is [Caddy](https://caddyserver.com) on the till PC:
 
-1. In `apps\web\.env` set `BIND_ADDRESS="127.0.0.1"`, `TRUST_PROXY="true"` and `AUTH_URL="https://pos.example.com"` (your real name). Then rebuild and restart, because the security headers (HSTS) are fixed at build time: `scripts\deploy\stop.ps1`, `npm run build`, `scripts\deploy\start.ps1`.
+1. In `.env` set `BIND_ADDRESS="127.0.0.1"`, `TRUST_PROXY="true"` and `AUTH_URL="https://pos.example.com"` (your real name). Then rebuild and restart, because the security headers (HSTS) are fixed at build time: `scripts\deploy\stop.ps1`, `npm run build`, `scripts\deploy\start.ps1`.
 2. `Caddyfile` (with a public DNS name, Caddy gets a Let's Encrypt certificate automatically; for a LAN-only name use `tls internal` and install Caddy's root certificate on each device):
 
    ```text
@@ -127,7 +123,6 @@ The simplest option is [Caddy](https://caddyserver.com) on the till PC:
    ```
 
 3. Allow 443 instead of 3000 in the firewall rule.
-4. On the till PC, add `https://pos.example.com` to `allowedOrigins` in the bridge's `config.json` (see [apps/print-bridge/README.md](../apps/print-bridge/README.md#config-token-and-allowed-origins)) and restart the bridge. Chrome and Edge allow an HTTPS page to call the bridge on `http://127.0.0.1`.
 
 Caddy replaces any `X-Forwarded-For` sent by a client with the real client address (it trusts no upstream proxies unless configured), which is what `TRUST_PROXY` expects. Without a proxy, leave `TRUST_PROXY` off: client addresses are then only recorded in the login log and never block anyone (they cannot be trusted), while the per-account lockout always applies.
 
@@ -136,22 +131,20 @@ Caddy replaces any `X-Forwarded-For` sent by a client with the real client addre
 Updates keep the data: they back up, replace the code, apply new database migrations (never a reset) and rebuild.
 
 ```powershell
-cd C:\Momobucks\POS
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy\update.ps1 -BackupFolder D:\Momobucks\Backups
+cd C:\DineTill\POS
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy\update.ps1 -BackupFolder D:\DineTill\Backups
 ```
 
 - With git (default) it runs `git pull --ff-only`. It refuses if files were changed by hand.
-- With a release zip: add `-ZipPath D:\Downloads\momobucks-pos-1.1.0.zip`. It replaces the code folders (`apps\web\src`, `apps\web\prisma`, `apps\web\public`, `apps\print-bridge\src`, `apps\print-bridge\scripts`, `packages`, `scripts`, `docs`) and the top-level files, and refuses a zip that contains `apps\web\.env` or `apps\web\storage`. It never touches `.env`, uploads, logs or backups.
+- With a release zip: add `-ZipPath D:\Downloads\dinetill-pos-1.1.0.zip`. It replaces the code folders (`src`, `prisma`, `public`, `scripts`, `docs`) and the top-level files, and refuses a zip that contains `.env` or `storage`. It never touches `.env`, uploads, logs or backups.
 - Add `-MysqlBin "C:\Program Files\MariaDB 11.4\bin"` (your MariaDB `bin` folder; XAMPP needs nothing).
-- The pre-update backup includes the uploads folder from `UPLOAD_DIR` in `.env` (default `apps\web\storage\uploads`).
-- git says *dubious ownership*: the folder belongs to another Windows account (for example after the `icacls` step was done by an administrator). If it is your folder, run once `git config --global --add safe.directory C:/Momobucks/POS`.
-- `-DryRun` prints each step (it writes only a `momobucks-dryrun-*.zip` test backup).
+- The pre-update backup includes the uploads folder from `UPLOAD_DIR` in `.env` (default `storage\uploads`).
+- git says *dubious ownership*: the folder belongs to another Windows account (for example after the `icacls` step was done by an administrator). If it is your folder, run once `git config --global --add safe.directory C:/DineTill/POS`.
+- `-DryRun` prints each step (it writes only a `dinetill-dryrun-*.zip` test backup).
 
 Steps: checks, backup (no backup = no update), `logs\maintenance.lock` + stop, new code, `npm ci`, `npm run db:deploy`, `npm run build`, start, wait for `/api/health`. Do it after closing time: the app is down for a few minutes.
 
 If a step fails, the script prints **the backup archive taken before the update** and the previous version. If the code was not changed yet, it starts the old version again. Otherwise the app stays stopped (the maintenance lock keeps the task from starting a half-updated app): follow [Rollback](#rollback).
-
-After an update that changed the print bridge, rebuild the bridge package (`scripts\bridge\package-bridge.ps1`) and reinstall it on the till (`install-bridge.ps1`).
 
 ## Rollback
 
@@ -160,7 +153,7 @@ Use this when an update failed or the new version misbehaves.
 **1. Code only** (the database migrations of the new version are compatible with the old code; true for additive migrations, which is the rule in this project):
 
 ```powershell
-cd C:\Momobucks\POS
+cd C:\DineTill\POS
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\deploy\stop.ps1 -KeepStopped
 git checkout <previous commit printed by update.ps1>
 npm ci
@@ -176,7 +169,7 @@ A migration that fails half-way (for example a missing privilege or a full disk)
 
 ## Restoring a backup
 
-The full procedure is in [scripts/backup/restore.md](../scripts/backup/restore.md#restoring). In short: stop the app (`stop.ps1 -KeepStopped`), unzip the archive, recreate the `momobucks` database as root and load the `.sql` file, copy `uploads\` back, run `npm run db:deploy` if the backup is older than the code, start the app.
+The full procedure is in [scripts/backup/restore.md](../scripts/backup/restore.md#restoring). In short: stop the app (`stop.ps1 -KeepStopped`), unzip the archive, recreate the `dinetill` database as root and load the `.sql` file, copy `uploads\` back, run `npm run db:deploy` if the backup is older than the code, start the app.
 
 > [!WARNING]
 > A restore replaces **all** data with the backup's. Practise on a copy first (the drill below), never on the live database.
@@ -185,25 +178,25 @@ The full procedure is in [scripts/backup/restore.md](../scripts/backup/restore.m
 
 Do this once after installation and then every three months, so you know the backups work **before** you need them. It does not touch the live data.
 
-- [ ] Pick the newest `momobucks-YYYYMMDD-HHMM.zip` and unzip it to `D:\restore-test\`.
+- [ ] Pick the newest `dinetill-YYYYMMDD-HHMM.zip` and unzip it to `D:\restore-test\`.
 - [ ] As root, create a scratch database and load the dump into it (PowerShell; use your MariaDB `bin` folder, or `C:\xampp\mysql\bin` with `mysql.exe` for XAMPP):
 
   ```powershell
   cd "C:\Program Files\MariaDB 11.4\bin"
-  .\mariadb.exe -u root -p -e "CREATE DATABASE momobucks_check CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-  cmd /c ".\mariadb.exe -u root -p --default-character-set=utf8mb4 momobucks_check < D:\restore-test\momobucks-20261213-0200.sql"
+  .\mariadb.exe -u root -p -e "CREATE DATABASE dinetill_check CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+  cmd /c ".\mariadb.exe -u root -p --default-character-set=utf8mb4 dinetill_check < D:\restore-test\dinetill-20261213-0200.sql"
   ```
 
 - [ ] Compare with the live data (single quotes, so PowerShell leaves the backticks around `Order` alone):
 
   ```powershell
-  .\mariadb.exe -u root -p -e 'SELECT COUNT(*), MAX(createdAt) FROM momobucks_check.`Order`; SELECT COUNT(*), MAX(createdAt) FROM momobucks.`Order`;'
+  .\mariadb.exe -u root -p -e 'SELECT COUNT(*), MAX(createdAt) FROM dinetill_check.`Order`; SELECT COUNT(*), MAX(createdAt) FROM dinetill.`Order`;'
   ```
 
   The backup should have nearly the same count, and its newest order should be from the evening before the backup time.
 - [ ] Check that `D:\restore-test\uploads\` contains the product pictures.
 - [ ] Write the date and result in your shop notebook.
-- [ ] Clean up: `.\mariadb.exe -u root -p -e "DROP DATABASE momobucks_check;"` and delete `D:\restore-test\` (it contains all the shop's data).
+- [ ] Clean up: `.\mariadb.exe -u root -p -e "DROP DATABASE dinetill_check;"` and delete `D:\restore-test\` (it contains all the shop's data).
 
 If the dump does not load, or the counts are far off, the backups are not usable: check `backup.log` and fix it now.
 
@@ -211,11 +204,9 @@ If the dump does not load, or the counts are far off, the backups are not usable
 
 | What | Where |
 | --- | --- |
-| Web app | `C:\Momobucks\POS\logs\web.log` (+ `web.log.1` ... `web.log.5`), each line timestamped (UTC); `ERR` marks error output. `scripts\deploy\status.ps1` shows the last lines. |
-| Print bridge | `%APPDATA%\MomobucksPrintBridge\bridge.log` of the till's Windows account (rotated at 1 MB) |
+| Web app | `C:\DineTill\POS\logs\web.log` (+ `web.log.1` ... `web.log.5`), each line timestamped (UTC); `ERR` marks error output. `scripts\deploy\status.ps1` shows the last lines. |
 | Backups | `<backup folder>\backup.log` |
 | Database | MariaDB: `C:\Program Files\MariaDB <version>\data\<PC name>.err`; XAMPP: `C:\xampp\mysql\data\mysql_error.log` |
-| Who did what in the app | **Audit Log** page (owner): sign-ins, refunds, price/role/settings changes, discounts |
 
 The app never writes passwords, tokens or database errors with credentials to its responses. Unexpected errors appear in `web.log` with details and as a generic message on screen.
 
@@ -231,7 +222,7 @@ The app never writes passwords, tokens or database errors with credentials to it
 - HTTP **503** with `"ok": false, "db": "down"` when the app runs but the database does not answer.
 - No answer at all: the app is not running.
 
-`scripts\deploy\status.ps1` checks it (plus the bridge, the three tasks, the newest backup with `-BackupFolder`, and the log) and exits with code 1 when something is wrong, so it can be used by another scheduled task or a monitoring tool on the LAN. Do not expose `/api/health` to the internet without the reverse proxy.
+`scripts\deploy\status.ps1` checks it (plus the two tasks, the newest backup with `-BackupFolder`, and the log) and exits with code 1 when something is wrong, so it can be used by another scheduled task or a monitoring tool on the LAN. Do not expose `/api/health` to the internet without the reverse proxy.
 
 ## Deploy scripts reference
 
@@ -243,15 +234,11 @@ All in `scripts\deploy` (Windows PowerShell 5.1, run with `powershell -NoProfile
 | `preflight.ps1` | Read-only safety check, exactly as listed in [Secure database setup](#secure-database-setup), step 5. Exit 1 on any `[FAIL]`. |
 | `start.ps1` | Runs `next start` on `PORT`/`BIND_ADDRESS` through `serve.mjs` (log rotation). `-FromTask` respects `logs\maintenance.lock`. |
 | `stop.ps1` | Stops the app's process tree. `-KeepStopped` sets the maintenance lock so the task does not restart it. |
-| `status.ps1` | Health, bridge, tasks, newest backup (`-BackupFolder`), log tail. |
+| `status.ps1` | Health, tasks, newest backup (`-BackupFolder`), log tail. |
 | `update.ps1` | Backup, stop, git pull or release zip, `npm ci`, migrate, build, start, health check. |
-| `install-service-task.ps1` / `uninstall-service-task.ps1` | Register / remove the **Momobucks POS Server** task. |
-
-Print bridge packaging, in `scripts\bridge`: `package-bridge.ps1` (builds `dist-bridge\momobucks-print-bridge.zip` with only the production dependencies; no administrator rights) and `install-bridge.ps1` (run from the unzipped package in PowerShell (Admin): installs to `C:\ProgramData\Momobucks\print-bridge`, protects the folder, registers the task for `-User`).
+| `install-service-task.ps1` / `uninstall-service-task.ps1` | Register / remove the **DineTill POS Server** task. |
 
 ## For developers
 
 - Development setup (XAMPP, dev seed, tests) is in the [README](../README.md#development).
-- `npm run check:docs` checks the documentation's links, paths and npm scripts and that [API.md](API.md) is current; `npm run docs:api` regenerates it.
-- `npm run check:secrets -w apps/web` scans the repository for committed secrets.
 - Architecture and rules for changes: [ARCHITECTURE.md](ARCHITECTURE.md).

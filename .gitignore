@@ -1,15 +1,30 @@
-node_modules/
-.next/
-.env
-.env.local
-coverage/
-*.log
-.DS_Store
-*.tsbuildinfo
-.env.*
-!.env.example
-apps/web/storage/
+# dependencies
+/node_modules/
 
-# Production runtime output (scripts/deploy, scripts/bridge)
-logs/
-dist-bridge/
+# next.js
+/.next/
+/out/
+/build/
+next-env.d.ts
+*.tsbuildinfo
+
+# testing
+/coverage/
+
+# env files: only the templates are committed
+.env*
+!.env.example
+!.env.production.example
+
+# prisma generated client
+/src/generated/
+
+# uploads and runtime output (scripts/deploy)
+/storage/
+/logs/
+
+# misc
+.DS_Store
+*.log
+*.pem
+.vercel

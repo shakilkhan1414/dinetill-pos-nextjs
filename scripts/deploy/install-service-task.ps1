@@ -1,12 +1,12 @@
 <#
 .SYNOPSIS
-  Registers the "Momobucks POS Server" scheduled task so the web app starts by
+  Registers the "DineTill POS Server" scheduled task so the web app starts by
   itself: when Windows starts (within 5 minutes, even before anyone signs in)
   and at sign-in, and again within 5 minutes if it ever stops. Hidden: no
   window a cashier could close.
 
 .DESCRIPTION
-  Same pattern as the print bridge task: the task runs start.ps1 -FromTask for
+  The task runs start.ps1 -FromTask for
   the CURRENT Windows user with limited (non-administrator) rights; a second
   trigger fires every 5 minutes, and because only one copy may run
   (MultipleInstances IgnoreNew) it only starts the app when it is not running.
@@ -25,7 +25,7 @@
 #>
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
-  [string]$TaskName = 'Momobucks POS Server',
+  [string]$TaskName = 'DineTill POS Server',
   [string]$RepoRoot = '',
   [switch]$StartNow,
   [switch]$DryRun
@@ -39,7 +39,7 @@ try {
   $root = Resolve-RepoRoot $RepoRoot
   $node = Get-NodeInfo
   if (-not $node) { throw 'node.exe was not found on PATH. Install Node.js 22 LTS and open a new PowerShell window.' }
-  $buildId = Join-Path $root 'apps\web\.next\BUILD_ID'
+  $buildId = Join-Path $root '.next\BUILD_ID'
   if (-not (Test-Path -LiteralPath $buildId)) {
     if ($dry) { Write-Warn 'No production build yet (a real run would stop here: run install.ps1 first).' }
     else { throw 'No production build found. Run scripts\deploy\install.ps1 first.' }
@@ -77,7 +77,7 @@ try {
     -RestartCount 999 `
     -RestartInterval (New-TimeSpan -Minutes 1)
   $task = New-ScheduledTask -Action $action -Trigger @($logonTrigger, $repeatTrigger) -Principal $principal -Settings $settings `
-    -Description "Momobucks POS web app (scripts\deploy\start.ps1). Log: $root\logs\web.log"
+    -Description "DineTill POS web app (scripts\deploy\start.ps1). Log: $root\logs\web.log"
   Register-ScheduledTask -TaskName $TaskName -InputObject $task -Force | Out-Null
 
   Write-Ok "Registered scheduled task '$TaskName' for $user."
