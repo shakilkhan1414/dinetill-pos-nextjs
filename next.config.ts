@@ -21,6 +21,8 @@ export function createNextConfig(env: ConfigEnv = process.env as ConfigEnv): Nex
     // are <= 2 MB, expense receipts <= 5 MB (RECEIPT_MAX_BYTES) plus form overhead.
     experimental: { serverActions: { bodySizeLimit: "6mb" } },
     poweredByHeader: false,
+    // `next dev` would print every server action with its arguments, passwords included.
+    logging: { serverFunctions: false },
     // Security headers on every response (CSP, nosniff, frame denial, …;
     // HSTS only when AUTH_URL is https).
     async headers() {
