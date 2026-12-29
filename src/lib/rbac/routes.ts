@@ -7,7 +7,7 @@ import type { PermissionKey } from "./permissions";
  * The proxy reads the JWT snapshot, which can be stale after a role change
  * (cosmetic only). `requirePermission` re-checks the DB and is authoritative.
  */
-export const ROUTE_PERMISSIONS: Array<{ prefix: string; permission: PermissionKey }> = [
+const ROUTE_PERMISSIONS: Array<{ prefix: string; permission: PermissionKey }> = [
   { prefix: "/admin", permission: "dashboard.view" },
   { prefix: "/pos", permission: "pos.sell" },
   { prefix: "/kitchen", permission: "kitchen.view" },
@@ -22,7 +22,7 @@ const matches = (pathname: string, prefix: string) =>
   pathname === prefix || pathname.startsWith(prefix + "/");
 
 /** Permission required for `pathname` (longest matching prefix wins), or null if public. */
-export function requiredPermissionFor(pathname: string): PermissionKey | null {
+function requiredPermissionFor(pathname: string): PermissionKey | null {
   let best: { prefix: string; permission: PermissionKey } | null = null;
   for (const r of ROUTE_PERMISSIONS) {
     if (matches(pathname, r.prefix) && (!best || r.prefix.length > best.prefix.length)) best = r;

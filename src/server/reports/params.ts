@@ -12,11 +12,11 @@ import { PAGE_SIZES, type ReportDefinition, type ReportParams } from "./framewor
  *   <filter key>=<value> for each of the definition's filters
  */
 
-export const INVALID_RANGE_WARNING = "That custom date range is not valid (use dates in YYYY-MM-DD, from on or before to, at most 366 days), so today is shown instead.";
-export const UNKNOWN_PRESET_WARNING = "That date range is not recognised, so today is shown instead.";
+const INVALID_RANGE_WARNING = "That custom date range is not valid (use dates in YYYY-MM-DD, from on or before to, at most 366 days), so today is shown instead.";
+const UNKNOWN_PRESET_WARNING = "That date range is not recognised, so today is shown instead.";
 const MAX_SEARCH = 100;
 /** Largest page the report page renders (a page URL with pageSize=all gets this). */
-export const MAX_PAGE_SIZE = 5000;
+const MAX_PAGE_SIZE = 5000;
 
 export type ParsedReportParams = {
   params: ReportParams;

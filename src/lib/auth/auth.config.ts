@@ -7,7 +7,7 @@ import { safeNextPath } from "./redirect";
  * sign-in time by the jwt callback in `config.ts` (see `refreshAuthToken`),
  * which reads the setting (cached 60 s) — this Prisma-free config cannot.
  */
-export const SESSION_MAX_AGE_SECONDS = 10080 * 60;
+const SESSION_MAX_AGE_SECONDS = 10080 * 60;
 
 /**
  * Prisma-free Auth.js config shared by the proxy and the full config. The proxy

@@ -34,9 +34,9 @@ export type RefundPreview = {
   error: string | null;
 };
 
-export const METHOD_REQUIRED = "Choose a refund method";
-export const REASON_TOO_SHORT = "Reason must be at least 3 characters";
-export const REASON_TOO_LONG = "Reason must be at most 500 characters";
+const METHOD_REQUIRED = "Choose a refund method";
+const REASON_TOO_SHORT = "Reason must be at least 3 characters";
+const REASON_TOO_LONG = "Reason must be at most 500 characters";
 
 const remainingOf = (order: RefundFormOrder, id: number) => {
   const i = order.items.find((x) => x.id === id);
@@ -77,7 +77,7 @@ export function refundEverything(order: RefundFormOrder, state: RefundFormState)
 }
 
 /** The selected lines (quantity ≥ 1), in the order's line order. */
-export function selectedLines(state: RefundFormState): RefundRequestLine[] {
+function selectedLines(state: RefundFormState): RefundRequestLine[] {
   return Object.entries(state.quantities)
     .map(([id, q]) => ({ orderItemId: Number(id), quantity: q }))
     .filter((l) => l.quantity > 0);

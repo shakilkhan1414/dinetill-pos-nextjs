@@ -2,11 +2,11 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 
 /** Default and bounds of ShopSettings.sessionTimeoutMinutes. */
-export const DEFAULT_SESSION_MINUTES = 720;
-export const MIN_SESSION_MINUTES = 15;
-export const MAX_SESSION_MINUTES = 10080;
+const DEFAULT_SESSION_MINUTES = 720;
+const MIN_SESSION_MINUTES = 15;
+const MAX_SESSION_MINUTES = 10080;
 /** How long a branch's session length is cached per process. */
-export const SESSION_SETTING_TTL_MS = 60_000;
+const SESSION_SETTING_TTL_MS = 60_000;
 
 const cache = new Map<number, { minutes: number; at: number }>();
 

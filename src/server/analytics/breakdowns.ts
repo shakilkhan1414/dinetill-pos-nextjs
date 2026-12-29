@@ -44,7 +44,7 @@ export async function hourAndType(db: PrismaClient, branchId: number, range: Dat
  * the same number of days. A period still running is compared up to the same
  * moment, so this morning isn't measured against all of yesterday.
  */
-export function previousRange(range: DateRange, now: Date): DateRange {
+function previousRange(range: DateRange, now: Date): DateRange {
   const start = dayjs(range.start).tz(DHAKA_TZ);
   const wholeMonth = start.date() === 1 && start.add(1, "month").valueOf() === range.end.getTime();
   const end = new Date(Math.min(range.end.getTime(), Math.max(range.start.getTime(), now.getTime())));

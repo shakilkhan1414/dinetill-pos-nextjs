@@ -4,9 +4,9 @@
  */
 
 /** bcrypt only uses the first 72 bytes; longer passwords are rejected, never truncated. */
-export const PASSWORD_MAX_BYTES = 72;
+const PASSWORD_MAX_BYTES = 72;
 /** Hard floor regardless of ShopSettings.passwordMinLength. */
-export const PASSWORD_MIN_FLOOR = 6;
+const PASSWORD_MIN_FLOOR = 6;
 
 
 const utf8Length = (s: string) => new TextEncoder().encode(s).length;

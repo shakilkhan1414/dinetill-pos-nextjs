@@ -2,14 +2,14 @@ import type { ReceiptFields } from "./fields";
 import { formatDhakaDate, formatDhakaTime, isZero, money } from "./text";
 import type { KitchenTicketData, Line, ReceiptData, RefundSlipData, TestPageInfo } from "./types";
 
-export const BILL_BANNER = "BILL — UNPAID";
-export const REPRINT_BANNER = "REPRINT";
+const BILL_BANNER = "BILL — UNPAID";
+const REPRINT_BANNER = "REPRINT";
 
 const METHOD_LABELS: Record<string, string> = { CASH: "Cash", CARD: "Card", BKASH: "bKash", NAGAD: "Nagad", ROCKET: "Rocket" };
 export const paymentMethodLabel = (m: string) => METHOD_LABELS[m] ?? m;
 
 /** "DINE_IN" → "DINE IN". */
-export const orderTypeLabel = (t: string) => t.replace(/_/g, " ").toUpperCase();
+const orderTypeLabel = (t: string) => t.replace(/_/g, " ").toUpperCase();
 
 /** Non-empty trimmed lines of a multi-line setting. */
 const paragraphs = (s: string | null | undefined) =>
@@ -115,7 +115,7 @@ export function buildReceipt(data: ReceiptData, fields: ReceiptFields): Line[] {
   return out;
 }
 
-export const REFUND_BANNER = "REFUND";
+const REFUND_BANNER = "REFUND";
 
 /**
  * Refund slip: shop header (branding toggles from `fields`), a big "REFUND"

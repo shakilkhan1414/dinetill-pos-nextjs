@@ -133,7 +133,7 @@ export type CashMovementInput = z.input<typeof cashMovementInput>;
 
 const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Invalid date");
 
-export const SESSION_STATUSES = ["OPEN", "CLOSED"] as const;
+const SESSION_STATUSES = ["OPEN", "CLOSED"] as const;
 export type SessionStatusKey = (typeof SESSION_STATUSES)[number];
 
 export const listSessionsInput = z.object({
@@ -147,7 +147,7 @@ export const listSessionsInput = z.object({
 });
 export type ListSessionsInput = z.input<typeof listSessionsInput>;
 
-export const registerNameInput = z
+const registerNameInput = z
   .string({ error: "Name is required" })
   .transform((s) => s.trim().replace(/\s+/g, " "))
   .pipe(z.string().min(2, "Name must be at least 2 characters").max(60, "Name must be at most 60 characters"));

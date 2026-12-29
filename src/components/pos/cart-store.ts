@@ -67,7 +67,7 @@ export type Cart = OrderDetails & {
   nextKey?: string;
 };
 
-export type CartMeta = OrderDetails & Pick<Cart, "discountType" | "discountValue">;
+type CartMeta = OrderDetails & Pick<Cart, "discountType" | "discountValue">;
 
 export type CartAction =
   | { type: "add"; item: CartProduct; quantity?: number }
@@ -96,7 +96,7 @@ const MUTATIONS = new Set<CartAction["type"]>([
   "setMeta",
 ]);
 
-export const NO_DETAILS: OrderDetails = {
+const NO_DETAILS: OrderDetails = {
   orderType: "DINE_IN",
   tableId: null,
   tableNo: "",

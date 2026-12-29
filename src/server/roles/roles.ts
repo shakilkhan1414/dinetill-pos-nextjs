@@ -145,13 +145,6 @@ export async function listRoles(db: Db, actor: AuthUser): Promise<RoleRow[]> {
   return roles.sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name)).map((r) => toRow(r, actor));
 }
 
-export async function getRole(db: Db, actor: AuthUser, id: number): Promise<RoleRow | null> {
-  assertPermission(actor, "roles.manage");
-  if (!Number.isInteger(id) || id <= 0 || id > 2_147_483_647) return null;
-  const r = await db.role.findUnique({ where: { id }, include: roleInclude });
-  return r ? toRow(r, actor) : null;
-}
-
 /* ------------------------------------------------------------- mutations */
 
 export async function createRole(db: Db, actor: AuthUser, input: CreateRoleInput): Promise<RoleRow> {

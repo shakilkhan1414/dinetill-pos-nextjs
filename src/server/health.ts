@@ -8,7 +8,7 @@ export type Health = {
   time: string;
 };
 
-export const HEALTH_DB_TIMEOUT_MS = 3000;
+const HEALTH_DB_TIMEOUT_MS = 3000;
 
 // Log only when the database state changes, so a monitor polling every minute
 // does not flood the server log while the database is down.

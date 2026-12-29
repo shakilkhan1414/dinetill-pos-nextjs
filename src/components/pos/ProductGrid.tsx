@@ -60,7 +60,7 @@ export function CategoryStrip({ items, selected, onSelect }: { items: CategoryIt
 }
 
 /** The photo, or an icon that suits the item. */
-export function ProductImage({ src, name, category }: { src: string | null; name: string; category: string }) {
+function ProductImage({ src, name, category }: { src: string | null; name: string; category: string }) {
   const [failed, setFailed] = useState(false);
   const { Icon, tone } = foodLook(name, category);
   if (src && !failed) {

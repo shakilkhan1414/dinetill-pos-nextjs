@@ -6,7 +6,7 @@ import { z } from "zod";
  * order service: which options may be chosen, and what they add to the price.
  */
 
-export type MenuModifierOption = { id: number; name: string; price: string };
+type MenuModifierOption = { id: number; name: string; price: string };
 export type MenuModifierGroup = {
   id: number;
   name: string;

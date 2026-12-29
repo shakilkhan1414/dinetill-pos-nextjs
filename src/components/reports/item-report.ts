@@ -17,7 +17,7 @@ export function formatVariantLine(row: Pick<ProductRow, "variantName" | "orders"
   ].join(" · ");
 }
 
-export function exportUrl(params: { preset: string; from?: string; to?: string }, format: ExportFormat): string {
+function exportUrl(params: { preset: string; from?: string; to?: string }, format: ExportFormat): string {
   const qs = new URLSearchParams({ preset: params.preset });
   if (params.preset === "custom") {
     if (params.from) qs.set("from", params.from);

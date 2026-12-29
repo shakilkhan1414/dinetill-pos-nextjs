@@ -1,7 +1,7 @@
 import { isIP } from "node:net";
 
 /** Recorded for a missing or malformed address. Never blocked (no shared-bucket DoS). */
-export const UNKNOWN_IP = "unknown";
+const UNKNOWN_IP = "unknown";
 
 /** Lowercase, fully expanded IPv6 (8 groups of 4 hex digits), or null. */
 function expandIpv6(v: string): string | null {

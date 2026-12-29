@@ -2,7 +2,7 @@ import type { StockMovementType } from "@/generated/prisma/client";
 import { DomainError } from "@/server/errors";
 import type { Tx } from "@/server/pos/db";
 
-export const outOfStockMessage = (name: string, left: number) =>
+const outOfStockMessage = (name: string, left: number) =>
   left <= 0 ? `${name} is sold out` : `Only ${left} of ${name} left`;
 
 type Movement = {

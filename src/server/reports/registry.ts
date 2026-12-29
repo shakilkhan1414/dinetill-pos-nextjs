@@ -33,7 +33,7 @@ const ITEM_COLUMNS: ReportColumn[] = [
 const sum = (rows: ReportRow[], key: string) => rows.reduce((s, r) => s + Number(r[key] ?? 0), 0);
 
 /** Report 7: the item sales report's product table as a framework report. */
-export const piecesSold: ReportDefinition = {
+const piecesSold: ReportDefinition = {
   slug: "item-pieces",
   title: "Item sales",
   description: "Pieces sold, orders and revenue for every product and size.",

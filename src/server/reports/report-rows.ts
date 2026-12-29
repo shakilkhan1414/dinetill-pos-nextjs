@@ -13,8 +13,6 @@ export type Row = ReportRow;
 
 export const dec = (v: unknown): Decimal => (v === null || v === undefined ? new Decimal(0) : new Decimal(String(v)));
 export const money = (v: Decimal.Value): string => roundMoney(v).toFixed(2);
-/** Stock quantities: 3 dp as a number. */
-export const qty = (v: Decimal.Value): number => Number(new Decimal(v).toFixed(3));
 export const yesNo = (b: boolean): string => (b ? "Yes" : "No");
 
 /**
@@ -35,8 +33,3 @@ export function filterRows<R extends Row>(
 
 export const sumMoneyOf = (rows: Row[], key: string): string => money(rows.reduce((s, r) => s.add(dec(r[key])), new Decimal(0)));
 
-/** Search / sort / page (framework rules, export cap included), then project rows to the visible columns. */
-export function pageRows(rows: Row[], columns: ReportColumn[], p: ReportParams): { rows: Row[]; total: number } {
-  const out = applyTableParams(rows, columns, p);
-  return { rows: out.rows.map((r) => pickColumns(r, columns)), total: out.total };
-}

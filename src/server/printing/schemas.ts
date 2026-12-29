@@ -60,7 +60,7 @@ export const printSettingsInput = z.object({ kitchenTicketEnabled: z.boolean() }
 
 export type PrintSettingsInput = z.input<typeof printSettingsInput>;
 
-export const PRINT_JOB_KINDS = ["RECEIPT", "BILL", "REPRINT", "KITCHEN", "TEST", "REFUND"] as const;
+const PRINT_JOB_KINDS = ["RECEIPT", "BILL", "REPRINT", "KITCHEN", "TEST", "REFUND"] as const;
 
 export const printJobInput = z
   .object({

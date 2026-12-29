@@ -2,7 +2,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { money, type Db } from "./db";
 import type { MenuModifierGroup } from "./modifiers";
 
-export type MenuVariant = {
+type MenuVariant = {
   id: number;
   name: string;
   piecesPerUnit: number;

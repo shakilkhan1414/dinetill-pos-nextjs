@@ -144,7 +144,7 @@ const bucketRow = (period: string, b: Bucket): Row => ({
   profit: money(profitOf(b)),
 });
 
-export const profitLossReport: ReportDefinition = {
+const profitLossReport: ReportDefinition = {
   slug: "profit-loss",
   title: "Profit & loss",
   description: "Net sales, purchases (ingredients), expenses and profit by day or month.",
@@ -211,7 +211,7 @@ const PURCHASE_COLUMNS: ReportColumn[] = [
   { key: "createdBy", label: "Recorded by", kind: "text" },
 ];
 
-export const purchasesReport: ReportDefinition = {
+const purchasesReport: ReportDefinition = {
   slug: "purchases",
   title: "Purchases",
   description: "Every ingredient bought in the period (onion, oil, sauce, chicken …) with item totals.",
@@ -284,7 +284,7 @@ const EXPENSE_COLUMNS: ReportColumn[] = [
 ];
 
 
-export const expensesReport: ReportDefinition = {
+const expensesReport: ReportDefinition = {
   slug: "expenses",
   title: "Expenses",
   description: "Every expense in the period with category totals.",
@@ -373,12 +373,12 @@ const REGISTER_COLUMNS: ReportColumn[] = [
  * otherwise all three are omitted together (never computed into a row).
  */
 const COUNT_KEYS: ReadonlySet<string> = new Set(["expected", "counted", "difference"]);
-export const canSeeCashCount = (user: AuthUser) =>
+const canSeeCashCount = (user: AuthUser) =>
   hasPermission(user, "register.manage") || hasPermission(user, "reports.financial");
 
 const MONEY_KEYS = ["opening", "sales", "refunds", "expenses", "purchases", "deposits", "withdrawals", "expected", "counted", "difference"] as const;
 
-export const cashRegisterReport: ReportDefinition = {
+const cashRegisterReport: ReportDefinition = {
   slug: "cash-register",
   title: "Cash register",
   description: "Every day opened at the till in the period: cash in and out, expected, counted and difference.",

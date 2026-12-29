@@ -35,7 +35,7 @@ type FormIn = z.input<typeof expenseFormInput>;
 type FormOut = z.output<typeof expenseFormInput>;
 const FIELDS = ["categoryId", "amount", "date", "paymentMethod", "paidFromRegister", "note", "attachment"] as const;
 
-export const RECEIPT_ACCEPT = "image/jpeg,image/png,image/webp,application/pdf";
+const RECEIPT_ACCEPT = "image/jpeg,image/png,image/webp,application/pdf";
 const RECEIPT_MAX_BYTES = 5 * 1024 * 1024;
 const RECEIPT_ERROR = "Receipt must be a JPG, PNG, WebP or PDF up to 5 MB";
 

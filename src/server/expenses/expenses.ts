@@ -45,9 +45,9 @@ dayjs.extend(timezone);
 const MANAGE = "expenses.manage" as const;
 const DELETE = "expenses.delete" as const;
 /** CSV export cap (rows). */
-export const EXPENSE_EXPORT_MAX = 10_000;
+const EXPENSE_EXPORT_MAX = 10_000;
 
-export type ExpenseRegisterBooking = {
+type ExpenseRegisterBooking = {
   sessionId: number;
   status: "OPEN" | "CLOSED";
   cashierName: string;
@@ -74,7 +74,7 @@ export type ExpenseView = {
   locked: boolean;
 };
 
-export type ExpenseCategoryTotal = { categoryId: number; name: string; amount: string; count: number };
+type ExpenseCategoryTotal = { categoryId: number; name: string; amount: string; count: number };
 export type ExpenseList = {
   rows: ExpenseView[];
   total: number;
@@ -468,13 +468,6 @@ export async function expenseSummary(
   return [...out.entries()]
     .sort((a, b) => (a[0] < b[0] ? 1 : -1))
     .map(([period, v]) => ({ period, amount: v.amount.toFixed(2), count: v.count }));
-}
-
-/** One expense of the user's branch (deleted ones included), or null. */
-export async function getExpense(db: Db, user: AuthUser, id: number): Promise<ExpenseView | null> {
-  assertPermission(user, MANAGE);
-  if (!Number.isInteger(id) || id <= 0) return null;
-  return readView(db, user, id);
 }
 
 const CSV_HEADERS = ["Date", "Expense #", "Category", "Amount", "Payment method", "Paid from till", "Note", "Receipt", "Recorded by"];

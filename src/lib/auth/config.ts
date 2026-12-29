@@ -5,14 +5,14 @@ import { clientIp } from "./client-ip";
 import { authorizeCredentials, type AuthUser } from "./login";
 import { refreshAuthToken } from "./token";
 
-export { clientIp, UNKNOWN_IP } from "./client-ip";
+;
 
 /**
  * Thrown for a LOCKED result so the login page can show the lockout message.
  * Not an enumeration leak: lockout applies to unknown usernames too, and the
  * per-IP block returns the same result.
  */
-export class LockedSignin extends CredentialsSignin {
+class LockedSignin extends CredentialsSignin {
   code = "locked";
 }
 

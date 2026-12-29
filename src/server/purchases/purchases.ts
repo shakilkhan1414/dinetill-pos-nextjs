@@ -41,7 +41,7 @@ const todayYmd = (now: Date) => dayjs(now).tz(DHAKA_TZ).format("YYYY-MM-DD");
 const dayDate = (ymd: string) => new Date(`${ymd}T00:00:00Z`);
 const ymdOf = (d: Date) => d.toISOString().slice(0, 10);
 
-export type PurchaseItemView = { id: number; name: string; quantity: string; unit: string; unitPrice: string; lineTotal: string };
+type PurchaseItemView = { id: number; name: string; quantity: string; unit: string; unitPrice: string; lineTotal: string };
 export type PurchaseView = {
   id: number;
   date: string;
@@ -52,7 +52,7 @@ export type PurchaseView = {
   createdAt: Date;
   items: PurchaseItemView[];
 };
-export type PurchaseItemTotal = { name: string; unit: string; quantity: string; amount: string };
+type PurchaseItemTotal = { name: string; unit: string; quantity: string; amount: string };
 export type PurchaseList = {
   rows: PurchaseView[];
   total: number;

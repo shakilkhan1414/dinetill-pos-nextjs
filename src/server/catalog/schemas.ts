@@ -16,7 +16,7 @@ const cleanName = (min: number, max: number, label = "Name") =>
     );
 
 /** Only URLs produced by `saveImage` are accepted. */
-export const mediaUrl = (kind: "categories" | "products") =>
+const mediaUrl = (kind: "categories" | "products") =>
   z
     .string()
     .regex(new RegExp(`^/media/${kind}/[A-Za-z0-9-]+\\.(jpg|png|webp)$`), "Invalid image");
@@ -69,9 +69,9 @@ const sortOrder = z
   .min(0, "Sort order must be 0 or more")
   .max(9999, "Sort order must be 9999 or less");
 
-export const PRICE_MAX = "99999.99";
+const PRICE_MAX = "99999.99";
 
-export const variantInput = z.object({
+const variantInput = z.object({
   id: z.number().int().positive().optional(),
   name: cleanName(1, 40),
   piecesPerUnit: z
@@ -94,7 +94,7 @@ export const variantInput = z.object({
   sortOrder,
 });
 
-export const VARIANT_NAME_DUPLICATE = "Size names must be unique";
+const VARIANT_NAME_DUPLICATE = "Size names must be unique";
 export const SKU_DUPLICATE = "This SKU is already in use";
 
 export const productInput = z
@@ -130,7 +130,6 @@ export const productInput = z
     });
   });
 
-export type VariantInput = z.input<typeof variantInput>;
 export type VariantData = z.output<typeof variantInput>;
 export type ProductInput = z.input<typeof productInput>;
 export type ProductData = z.output<typeof productInput>;

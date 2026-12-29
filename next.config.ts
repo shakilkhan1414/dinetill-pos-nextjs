@@ -19,10 +19,12 @@ export function createNextConfig(env: ConfigEnv = process.env as ConfigEnv): Nex
     partialPrefetching: true,
     // Default 1 MB would reject uploads before the server validates them: images
     // are <= 2 MB, expense receipts <= 5 MB (RECEIPT_MAX_BYTES) plus form overhead.
-    experimental: { serverActions: { bodySizeLimit: "6mb" } },
+    experimental: { serverActions: { bodySizeLimit: "6mb" }, agentUpgrade: false },
     poweredByHeader: false,
     // `next dev` would print every server action with its arguments, passwords included.
     logging: { serverFunctions: false },
+    // With `agentUpgrade` above: stops `next dev` writing instruction files into the project.
+    agentRules: false,
     // Security headers on every response (CSP, nosniff, frame denial, …;
     // HSTS only when AUTH_URL is https).
     async headers() {

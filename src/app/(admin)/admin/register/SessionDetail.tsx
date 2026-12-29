@@ -35,7 +35,7 @@ import { fmtDateTime, SessionStatusChip } from "./RegisterClient";
 
 const NUM_SX = { fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" } as const;
 
-export const TYPE_SHORT: Record<RegisterTxnTypeKey, string> = {
+const TYPE_SHORT: Record<RegisterTxnTypeKey, string> = {
   CASH_SALE: "Sale",
   CASH_REFUND: "Refund",
   CASH_EXPENSE: "Expense",
@@ -49,7 +49,7 @@ export function SessionDetailSkeleton() {
 }
 
 /** Where a transaction came from, as a link when there is a page for it. */
-export function TxnSource({ t, links = true }: { t: ReportTxn; links?: boolean }) {
+function TxnSource({ t, links = true }: { t: ReportTxn; links?: boolean }) {
   const link = (href: string, text: string) =>
     links ? (
       <Link component={NextLink} href={href} sx={{ fontWeight: 700 }}>
@@ -84,7 +84,7 @@ export function TxnSource({ t, links = true }: { t: ReportTxn; links?: boolean }
   return <>{t.note ?? "—"}</>;
 }
 
-export function Summary({ r }: { r: SessionReport }) {
+function Summary({ r }: { r: SessionReport }) {
   const line = (label: string, value: ReactNode, opts: { strong?: boolean; muted?: boolean } = {}) => (
     <Box sx={{ display: "flex", justifyContent: "space-between", gap: 2, py: 0.6 }}>
       <Typography sx={{ color: opts.muted ? "text.secondary" : "text.primary", fontWeight: opts.strong ? 700 : 500 }}>{label}</Typography>

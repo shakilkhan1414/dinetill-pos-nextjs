@@ -10,7 +10,7 @@ const whole = (label: string, min: number, max = 100_000) =>
 const id = z.number().int().positive();
 
 /** RECEIVE adds, WASTE removes, COUNT sets the stock to what is on the shelf. */
-export const STOCK_ACTIONS = ["RECEIVE", "WASTE", "COUNT"] as const;
+const STOCK_ACTIONS = ["RECEIVE", "WASTE", "COUNT"] as const;
 export type StockAction = (typeof STOCK_ACTIONS)[number];
 
 export const stockChangeInput = z

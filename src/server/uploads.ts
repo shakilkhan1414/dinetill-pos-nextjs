@@ -12,8 +12,8 @@ export const PRIVATE_MEDIA_KINDS: readonly string[] = ["receipts"];
 const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const MAX_BYTES = 2 * 1024 * 1024;
 const BAD_IMAGE = "Image must be JPG, PNG or WebP under 2 MB";
-export const RECEIPT_MAX_BYTES = 5 * 1024 * 1024;
-export const BAD_RECEIPT = "Receipt must be a JPG, PNG, WebP or PDF up to 5 MB";
+const RECEIPT_MAX_BYTES = 5 * 1024 * 1024;
+const BAD_RECEIPT = "Receipt must be a JPG, PNG, WebP or PDF up to 5 MB";
 
 /** Upload root: `UPLOAD_DIR` (relative paths from the app dir), default `<app>/storage/uploads`. Read per call. */
 function uploadRoot(): string {

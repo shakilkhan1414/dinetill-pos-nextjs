@@ -1,7 +1,7 @@
 // Native bcrypt: hashes on a worker thread. A JavaScript one would hold up every other request for most of a second per sign-in.
 import { compare, hash } from "@node-rs/bcrypt";
 
-export const BCRYPT_COST = 12;
+const BCRYPT_COST = 12;
 
 export function hashPassword(plain: string): Promise<string> {
   return hash(plain, { cost: BCRYPT_COST });

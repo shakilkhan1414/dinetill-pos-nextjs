@@ -5,7 +5,7 @@ export type NavItem = { href: string; label: string; icon: LucideIcon; permissio
 export type NavGroup = { title: string; items: NavItem[] };
 
 /** Back-office menu. Hiding an item is cosmetic only: every page enforces its permission on the server. */
-export const NAV_GROUPS: NavGroup[] = [
+const NAV_GROUPS: NavGroup[] = [
   {
     title: "Service",
     items: [

@@ -54,23 +54,16 @@ export async function liveDemoCredentials(prisma: PrismaClient): Promise<string[
   return found;
 }
 
-/**
- * @param opts.allowDemoCredentials TEST-ONLY opt-out of the demo-credential
- *   refusal (a function argument on purpose: no env var can switch it off).
- */
 export async function runProductionSeed(
   prisma: PrismaClient,
   env: ProductionSeedEnv = process.env,
-  opts: { allowDemoCredentials?: boolean } = {},
 ): Promise<ProductionSeedResult> {
   // Regardless of NODE_ENV: a database with working demo credentials must never be seeded for production.
-  if (!opts.allowDemoCredentials) {
-    const demo = await liveDemoCredentials(prisma);
-    if (demo.length) {
-      throw new ProductionSeedError(
-        `Refusing to seed: demo credentials are still live (${demo.join(", ")}). Delete those accounts or change their passwords first.`,
-      );
-    }
+  const demo = await liveDemoCredentials(prisma);
+  if (demo.length) {
+    throw new ProductionSeedError(
+      `Refusing to seed: demo credentials are still live (${demo.join(", ")}). Delete those accounts or change their passwords first.`,
+    );
   }
 
   const existingOwner = await prisma.user.findFirst({

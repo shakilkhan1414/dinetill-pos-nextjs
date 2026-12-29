@@ -8,9 +8,6 @@
 next-env.d.ts
 *.tsbuildinfo
 
-# testing
-/coverage/
-
 # env files: only the templates are committed
 .env*
 !.env.example

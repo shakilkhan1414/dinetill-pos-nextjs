@@ -30,7 +30,6 @@ It runs on one Windows PC in the shop (the "till PC") with a local MariaDB datab
 | App (front end and back end) | Next.js 16 (App Router), React 19, TypeScript, MUI, Recharts |
 | Auth | Auth.js v5 (credentials, signed session cookie) |
 | Data | Prisma 7 on MySQL / MariaDB |
-| Tests | Vitest (unit and database integration) |
 | Platform | Windows till PC, PowerShell 5.1 scripts for install, start, update and backup |
 
 ## Documentation
@@ -57,7 +56,6 @@ It runs on one Windows PC in the shop (the "till PC") with a local MariaDB datab
 | `src/theme`, `src/types` | Design tokens, MUI theme and type declarations |
 | `prisma` | Database schema, migrations and seeds |
 | `public` | Logo and other static files |
-| `tests` | Vitest unit and database tests |
 | `scripts` | Install, start, update and backup scripts for the shop PC (PowerShell 5.1), uploads clean-up |
 | `docs` | Documentation (above) |
 
@@ -74,18 +72,16 @@ It runs on one Windows PC in the shop (the "till PC") with a local MariaDB datab
 
 ### 2. Databases
 
-Start MySQL in the XAMPP Control Panel (it listens on `127.0.0.1:3306`) and create three empty databases (Prisma never creates or drops databases itself) with `utf8mb4` and `utf8mb4_unicode_ci`, using the names in `.env.example` (`DATABASE_URL`, `DATABASE_URL_TEST`, `SHADOW_DATABASE_URL`), in the **Shell** or phpMyAdmin:
+Start MySQL in the XAMPP Control Panel (it listens on `127.0.0.1:3306`) and create two empty databases (Prisma never creates or drops databases itself) with `utf8mb4` and `utf8mb4_unicode_ci`, using the names in `.env.example` (`DATABASE_URL`, `SHADOW_DATABASE_URL`), in the **Shell** or phpMyAdmin:
 
 ```sql
-CREATE DATABASE IF NOT EXISTS <app_db>    CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE DATABASE IF NOT EXISTS <app_db>_test   CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE IF NOT EXISTS <app_db>        CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE DATABASE IF NOT EXISTS <app_db>_shadow CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 ```
 
 | Database | Used for |
 | --- | --- |
 | app database | The app's data |
-| `…_test` | DB integration tests: **emptied on every `npm test` run** (a per-agent copy `…_test_<suffix>` also works) |
 | `…_shadow` | Scratch database for `prisma migrate dev` |
 
 The development machine's XAMPP may run with `skip-grant-tables` and `root` without a password, which is why the example connection strings use `root`. That is acceptable only on an isolated development PC. The production setup is in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#secure-database-setup).
@@ -102,7 +98,6 @@ cp .env.example .env
 | Key | Purpose |
 | --- | --- |
 | `DATABASE_URL` | App database |
-| `DATABASE_URL_TEST` | Integration tests (emptied each run) |
 | `SHADOW_DATABASE_URL` | Shadow database for `prisma migrate dev` |
 | `AUTH_SECRET` | Signs and encrypts session cookies. Ships empty on purpose (the app refuses to start without it): run `npx auth secret`. |
 
@@ -123,7 +118,7 @@ npm run dev          # http://localhost:3000
 
 ### 5. Dev sign-in accounts
 
-Created by `npm run db:seed` only (never by the production seed). The demo passwords are listed in `prisma/seed.ts`.
+Created by `npm run db:seed` only (never by the production seed). The demo passwords are listed in `prisma/seed-data.ts`.
 
 | Username | Role | Lands on |
 | --- | --- | --- |
@@ -132,16 +127,13 @@ Created by `npm run db:seed` only (never by the production seed). The demo passw
 | `cashier` | Cashier | `/pos` |
 | `kitchen` | Kitchen | `/kitchen` |
 
-### 6. Tests and checks
+### 6. Checks
 
 ```bash
-npm test                          # Vitest: unit + DB integration tests
 npm run lint
 npx tsc --noEmit
 npm run build
 ```
-
-The DB integration tests apply migrations to `DATABASE_URL_TEST` (`prisma migrate deploy`), empty it and seed it before they run; MySQL must be running. They refuse any database that is not the dedicated test database (the name in `DATABASE_URL_TEST`, or a per-agent copy with a short suffix).
 
 ## App map
 

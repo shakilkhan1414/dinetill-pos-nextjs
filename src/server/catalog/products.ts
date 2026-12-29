@@ -35,7 +35,7 @@ export type ProductListRow = {
   priceTo: string;
 };
 
-export type VariantDetail = {
+type VariantDetail = {
   id: number;
   name: string;
   piecesPerUnit: number;

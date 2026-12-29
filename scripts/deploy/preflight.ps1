@@ -88,7 +88,7 @@ if (-not (Test-Path -LiteralPath $EnvFile)) {
   foreach ($k in @('INITIAL_ADMIN_PASSWORD', 'INITIAL_ADMIN_USERNAME')) {
     if ($envVals[$k]) { Warn "$k is stored in .env. Remove it: it is only needed once, during install." }
   }
-  if ($envVals['DATABASE_URL_TEST'] -or $envVals['SHADOW_DATABASE_URL']) { Warn 'DATABASE_URL_TEST / SHADOW_DATABASE_URL are development settings; remove them on the shop PC.' }
+  if ($envVals['SHADOW_DATABASE_URL']) { Warn 'SHADOW_DATABASE_URL is a development setting; remove it on the shop PC.' }
 }
 
 Write-Step 'Database account'

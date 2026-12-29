@@ -739,4 +739,3 @@ export function useTill({ user, menu: initialMenu, settings, initialShift, initi
   };
 }
 
-export type Till = ReturnType<typeof useTill>;

@@ -64,7 +64,7 @@ const ymd = z
     return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
   }, "Enter a valid date");
 
-export const usernameSchema = z
+const usernameSchema = z
   .string()
   .transform((s) => s.trim().toLowerCase())
   .pipe(z.string().regex(USERNAME_RE, "3–32 characters: a–z, 0–9, dot, dash or underscore"));
@@ -102,5 +102,5 @@ export const employeeInput = z.object({ ...employeeFields, account: accountInput
 export type EmployeeInput = z.input<typeof employeeInput>;
 export type EmployeeUpdateInput = z.input<typeof employeeUpdateInput>;
 
-export const ROLE_LABEL: Record<string, string> = { SUPER_ADMIN: "Super admin", MANAGER: "Manager", CASHIER: "Cashier", KITCHEN: "Kitchen" };
+const ROLE_LABEL: Record<string, string> = { SUPER_ADMIN: "Super admin", MANAGER: "Manager", CASHIER: "Cashier", KITCHEN: "Kitchen" };
 export const roleLabel = (name: string) => ROLE_LABEL[name] ?? name;

@@ -215,7 +215,7 @@ function genericShow(kind: ColumnKind, v: ReportCell): string {
 }
 
 /** The strings the PDF table prints: header labels, every row and the totals row. */
-export function pdfTable(result: ReportResult): { headers: string[]; rows: string[][]; total: string[] | null } {
+function pdfTable(result: ReportResult): { headers: string[]; rows: string[][]; total: string[] | null } {
   const line = (cells: ReportCell[]) => cells.map((v, i) => genericShow(result.columns[i].kind, v));
   const totals = totalsCells(result);
   return {

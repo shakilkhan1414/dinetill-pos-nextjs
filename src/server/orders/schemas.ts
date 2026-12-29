@@ -6,9 +6,9 @@ import { z } from "zod";
  */
 
 export const PAYMENT_METHODS = ["CASH", "CARD", "BKASH", "NAGAD", "ROCKET"] as const;
-export type PaymentMethodKey = (typeof PAYMENT_METHODS)[number];
+type PaymentMethodKey = (typeof PAYMENT_METHODS)[number];
 
-export const ORDER_STATUSES = [
+const ORDER_STATUSES = [
   "PENDING",
   "PREPARING",
   "READY",
@@ -23,12 +23,12 @@ export type OrderStatusKey = (typeof ORDER_STATUSES)[number];
 /** Not yet paid and not cancelled (PENDING … SERVED + UNPAID). */
 export const OPEN_ORDER_STATUSES = ["PENDING", "PREPARING", "READY", "SERVED"] as const;
 
-export const PAYMENT_STATUSES = ["UNPAID", "PAID", "PARTIALLY_REFUNDED", "REFUNDED"] as const;
+const PAYMENT_STATUSES = ["UNPAID", "PAID", "PARTIALLY_REFUNDED", "REFUNDED"] as const;
 
-export const PAGE_SIZES = [25, 50, 100, 5000] as const;
+const PAGE_SIZES = [25, 50, 100, 5000] as const;
 export type PageSize = (typeof PAGE_SIZES)[number];
 
-export const SEARCH_MAX = 60;
+const SEARCH_MAX = 60;
 
 const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ymd = z

@@ -10,14 +10,13 @@ import { z } from "zod";
 
 export const EXPENSE_PAYMENT_METHODS = ["CASH", "CARD", "BKASH", "NAGAD", "ROCKET"] as const;
 export type ExpensePaymentMethod = (typeof EXPENSE_PAYMENT_METHODS)[number];
-export const EXPENSE_PAGE_SIZES = [25, 50, 100, 5000] as const;
-export const EXPENSE_SUMMARY_MODES = ["daily", "monthly"] as const;
-export type ExpenseSummaryMode = (typeof EXPENSE_SUMMARY_MODES)[number];
+const EXPENSE_PAGE_SIZES = [25, 50, 100, 5000] as const;
+export type ExpenseSummaryMode = "daily" | "monthly";
 
 export const EXPENSE_NOT_FOUND = "Expense not found";
 export const EXPENSE_DATE_FUTURE = "Expense date cannot be in the future";
 export const EXPENSE_CATEGORY_INVALID = "Choose an active category";
-export const EXPENSE_REGISTER_NEEDS_CASH = "Only cash can be paid from the till";
+const EXPENSE_REGISTER_NEEDS_CASH = "Only cash can be paid from the till";
 export const EXPENSE_SHIFT_CLOSED = "That day is already closed. Record a deposit instead.";
 export const EXPENSE_LOCKED_CLOSED =
   "This expense was paid from a day that is already closed, so its amount, date and till payment can't change";
@@ -25,7 +24,7 @@ export const EXPENSE_CATEGORY_NOT_FOUND = "Category not found";
 export const EXPENSE_CATEGORY_NAME_TAKEN = "A category with this name already exists";
 
 const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
-export const ymd = z
+const ymd = z
   .string()
   .regex(YMD_RE, "Use a YYYY-MM-DD date")
   .refine(
@@ -34,7 +33,7 @@ export const ymd = z
   );
 
 /** > 0 money, up to 10 integer digits and 2 decimals (Decimal(12,2)). */
-export const expenseAmount = z
+const expenseAmount = z
   .union([z.string(), z.number()])
   .transform((v) => String(v).trim())
   .pipe(z.string().regex(/^\d{1,10}(\.\d{1,2})?$/, "Enter an amount with up to 2 decimals"))
@@ -50,7 +49,7 @@ const note = z
   .optional();
 
 /** A stored receipt URL (`/media/receipts/<file>`) or null to clear; undefined keeps the current one. */
-export const attachmentUrl = z
+const attachmentUrl = z
   .string()
   .regex(/^\/media\/receipts\/[A-Za-z0-9][A-Za-z0-9._-]*$/, "Invalid receipt")
   .max(500)

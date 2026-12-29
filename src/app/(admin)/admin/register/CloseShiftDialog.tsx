@@ -21,7 +21,7 @@ import { closeShiftInput, DENOMINATIONS, sumDenominations } from "@/server/regis
 import type { CloseShiftResult } from "@/server/register/sessions";
 import { ui } from "@/theme/tokens";
 
-export type ClosingSession = { id: number; registerName: string; userName?: string; openedAt: Date | string };
+type ClosingSession = { id: number; registerName: string; userName?: string; openedAt: Date | string };
 
 type Props = {
   open: boolean;

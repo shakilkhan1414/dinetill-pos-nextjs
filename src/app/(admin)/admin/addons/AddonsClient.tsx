@@ -31,7 +31,7 @@ import { createModifierGroupAction, deleteModifierGroupAction, updateModifierGro
 type OptionDraft = { key: number; id?: number; name: string; price: string; isActive: boolean };
 
 /** How many may be chosen, in words. */
-export function ruleText(g: Pick<ModifierGroupRow, "minSelect" | "maxSelect">): string {
+function ruleText(g: Pick<ModifierGroupRow, "minSelect" | "maxSelect">): string {
   if (g.minSelect === 0) return g.maxSelect === 1 ? "Optional, one at most" : `Optional, up to ${g.maxSelect}`;
   return g.minSelect === g.maxSelect ? `Must choose ${g.minSelect}` : `Must choose ${g.minSelect} to ${g.maxSelect}`;
 }

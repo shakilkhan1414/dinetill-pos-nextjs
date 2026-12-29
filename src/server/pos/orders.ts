@@ -74,7 +74,7 @@ export type OrderLineView = {
   kitchenDoneAt: Date | null;
 };
 
-export type OrderPaymentView = {
+type OrderPaymentView = {
   id: number;
   method: string;
   amount: string;
@@ -330,7 +330,7 @@ async function checkDiscount(
   assertWithinLimit(pct, await discountLimitFor(tx, user.id));
 }
 
-export const PERCENT_TOLERANCE = new Decimal("0.01");
+const PERCENT_TOLERANCE = new Decimal("0.01");
 
 const isNonZero = (v: string | undefined) => v !== undefined && !new Decimal(v).isZero();
 

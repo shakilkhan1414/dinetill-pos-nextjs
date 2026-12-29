@@ -8,7 +8,7 @@ export {
   ForbiddenError,
   PasswordChangeRequiredError,
   UnauthorizedError,
-  assertAnyPermission,
+  
   assertPermission,
   hasPermission,
   loadAuthUser,

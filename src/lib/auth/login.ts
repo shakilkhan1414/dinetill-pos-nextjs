@@ -21,15 +21,15 @@ export type AuthResult =
   | { ok: false; error: "INVALID_CREDENTIALS" | "LOCKED" };
 
 /** Failed attempts per username (within the window, since its last success) that lock it. */
-export const MAX_FAILURES = 5;
+const MAX_FAILURES = 5;
 /**
  * Failed attempts from one IP bucket (IPv4 address / IPv6 /64, any usernames)
  * within the window after which further WRONG passwords from it are answered
  * LOCKED (ruling P9-R5). Enforced only behind a trusted proxy (TRUST_PROXY),
  * never for UNKNOWN_IP, never against a correct password, never locks accounts.
  */
-export const MAX_IP_FAILURES = 20;
-export const WINDOW_MS = 15 * 60_000;
+const MAX_IP_FAILURES = 20;
+const WINDOW_MS = 15 * 60_000;
 
 const inputSchema = z.object({
   username: z.string().min(1).max(64),
@@ -40,7 +40,7 @@ const inputSchema = z.object({
 // Lazily-built real cost-12 hash, compared when the user is unknown so
 // response time does not reveal whether a username exists.
 let dummyHash: Promise<string> | undefined;
-export const getDummyHash = () => (dummyHash ??= hashPassword("dummy-password-for-timing"));
+const getDummyHash = () => (dummyHash ??= hashPassword("dummy-password-for-timing"));
 
 const INVALID = { ok: false, error: "INVALID_CREDENTIALS" } as const;
 const LOCKED = { ok: false, error: "LOCKED" } as const;
@@ -53,7 +53,7 @@ type Db = PrismaClient | Prisma.TransactionClient;
  * whether an account exists. Rejections made while locked are NOT recorded,
  * so they never count toward the next window.
  */
-export async function countUsernameFailures(db: Db, username: string, now: Date): Promise<number> {
+async function countUsernameFailures(db: Db, username: string, now: Date): Promise<number> {
   const lastSuccess = await db.loginAttempt.findFirst({
     where: { username, success: true, createdAt: { lte: now } },
     orderBy: { createdAt: "desc" },
@@ -69,7 +69,7 @@ export async function countUsernameFailures(db: Db, username: string, now: Date)
  * Failures from the bucket of `ip` within the window (a success does not reset
  * it: an attacker could sign in to their own account). 0 for UNKNOWN_IP.
  */
-export async function countIpFailures(db: Db, ip: string, now: Date): Promise<number> {
+async function countIpFailures(db: Db, ip: string, now: Date): Promise<number> {
   const bucket = ipBucket(ip);
   if (!bucket) return 0;
   return db.loginAttempt.count({

@@ -13,9 +13,9 @@ export const REFUND_METHODS = ["CASH", "CARD", "BKASH", "NAGAD", "ROCKET"] as co
 export type RefundMethod = (typeof REFUND_METHODS)[number];
 
 export const REFUND_NOTHING_SELECTED = "Choose at least one item to refund";
-export const REFUND_ITEM_NOT_FOUND = "This item is not part of the order";
-export const REFUND_DUPLICATE_ITEM = "Each item can be listed only once";
-export const REFUND_NOTHING_LEFT = "Nothing is left to refund on this order";
+const REFUND_ITEM_NOT_FOUND = "This item is not part of the order";
+const REFUND_DUPLICATE_ITEM = "Each item can be listed only once";
+const REFUND_NOTHING_LEFT = "Nothing is left to refund on this order";
 
 export const refundOrderInput = z.object({
   orderId: z.number().int().positive(),
@@ -155,10 +155,10 @@ export function computeRefundAmounts(
  * method whose earlier refunds were rounded down (e.g. 100.00 paid 33.33 BKASH
  * + 66.67 CASH over three 30.00 lines).
  */
-export const FINAL_RESIDUE_ALLOWANCE = "0.05";
+const FINAL_RESIDUE_ALLOWANCE = "0.05";
 
-export const refundMethodNotPaid = (m: RefundMethod) => `This order was not paid by ${paymentMethodLabel(m)}. Choose another method.`;
-export const refundMethodExceeded = (m: RefundMethod, remaining: string) =>
+const refundMethodNotPaid = (m: RefundMethod) => `This order was not paid by ${paymentMethodLabel(m)}. Choose another method.`;
+const refundMethodExceeded = (m: RefundMethod, remaining: string) =>
   `${paymentMethodLabel(m)} can refund at most ৳${remaining} on this order. Choose another method.`;
 
 /**

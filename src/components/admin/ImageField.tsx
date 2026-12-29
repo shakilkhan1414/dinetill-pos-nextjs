@@ -8,8 +8,8 @@ import Typography from "@mui/material/Typography";
 import { ImagePlus, Trash2 } from "lucide-react";
 import { ui } from "@/theme/tokens";
 
-export const IMAGE_ACCEPT = "image/jpeg,image/png,image/webp";
-export const IMAGE_MAX_BYTES = 2 * 1024 * 1024;
+const IMAGE_ACCEPT = "image/jpeg,image/png,image/webp";
+const IMAGE_MAX_BYTES = 2 * 1024 * 1024;
 const IMAGE_ERROR = "Image must be JPG, PNG or WebP under 2 MB";
 
 /** Pending image change: a new file, an explicit removal, or neither (keep current). */

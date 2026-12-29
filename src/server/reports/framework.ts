@@ -88,7 +88,7 @@ export function getReport(slug: string): ReportDefinition | undefined {
 
 export const PAGE_SIZES: readonly PageSize[] = [25, 50, 100, "all"];
 /** Hard cap for `pageSize: "all"` (exports). */
-export const MAX_EXPORT_ROWS = 50_000;
+const MAX_EXPORT_ROWS = 50_000;
 
 /** PDF exports draw every row: above this, ask for CSV / Excel instead. */
 export const MAX_PDF_ROWS = 5_000;
@@ -96,11 +96,11 @@ export const MAX_PDF_ROWS = 5_000;
 export const tooManyPdfRowsMessage = (n: number) =>
   `This report has ${n.toLocaleString("en-US")} rows; PDF exports are limited to ${MAX_PDF_ROWS.toLocaleString("en-US")}. Download CSV or Excel instead, or narrow the date range or search.`;
 
-export const tooManyRowsMessage = (n: number) =>
+const tooManyRowsMessage = (n: number) =>
   `This report has ${n.toLocaleString("en-US")} rows; exports are limited to ${MAX_EXPORT_ROWS.toLocaleString("en-US")}. Narrow the date range or search.`;
 
 /** Throws a DomainError when an unpaged ("all") request exceeds MAX_EXPORT_ROWS. */
-export function assertExportSize(total: number, pageSize: PageSize): void {
+function assertExportSize(total: number, pageSize: PageSize): void {
   if (pageSize === "all" && total > MAX_EXPORT_ROWS) throw new DomainError(tooManyRowsMessage(total));
 }
 

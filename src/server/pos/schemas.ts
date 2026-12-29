@@ -22,13 +22,13 @@ const optionalText = (max: number, label: string) =>
 
 export const idSchema = z.number().int().positive();
 
-export const quantitySchema = z
+const quantitySchema = z
   .number({ error: "Quantity must be a number" })
   .int("Quantity must be a whole number")
   .min(1, "Quantity must be at least 1")
   .max(99, "Quantity must be 99 or less");
 
-export const cartItemInput = z.object({
+const cartItemInput = z.object({
   variantId: idSchema,
   quantity: quantitySchema,
   itemDiscount: money("Item discount").optional(),
@@ -39,7 +39,7 @@ export const cartItemInput = z.object({
 });
 export type CartItemInput = z.input<typeof cartItemInput>;
 
-export const orderDiscountInput = z
+const orderDiscountInput = z
   .object({ type: z.enum(["NONE", "PERCENT", "FIXED"]), value: money("Discount") })
   .refine((d) => d.type !== "PERCENT" || Number(d.value) <= 100, {
     message: "Discount percent cannot be more than 100",
@@ -143,7 +143,7 @@ export const REGISTER_NOT_FOUND = "Till not found";
 export const TABLE_NOT_FOUND = "This table is no longer available";
 export const CUSTOMER_NOT_FOUND = "This customer is no longer on file";
 
-export const tenderInput = z.object({
+const tenderInput = z.object({
   method: z.enum(["CASH", "CARD", "BKASH", "NAGAD", "ROCKET"]),
   amount: money("Amount"),
   reference: optionalText(100, "Reference"),

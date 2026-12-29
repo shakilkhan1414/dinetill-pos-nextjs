@@ -6,9 +6,9 @@ import { normaliseBackupFolder } from "./schemas";
 import type { Db } from "./settings";
 
 /** Archive names written by scripts/backup/backup.ps1. */
-export const BACKUP_FILE_RE = /^dinetill-(\d{8})-(\d{4})\.zip$/;
+const BACKUP_FILE_RE = /^dinetill-(\d{8})-(\d{4})\.zip$/;
 
-export type BackupFile = { fileName: string; size: number; modifiedAt: Date };
+type BackupFile = { fileName: string; size: number; modifiedAt: Date };
 
 export type BackupStatus =
   | { state: "not_configured" }
@@ -23,7 +23,7 @@ export type BackupStatus =
  * named like `dinetill-YYYYMMDD-HHMM.zip` directly inside it, and only their
  * names/sizes/times are returned (never a path or file contents).
  */
-export async function readBackupFolder(folder: string | null): Promise<BackupStatus> {
+async function readBackupFolder(folder: string | null): Promise<BackupStatus> {
   if (!folder) return { state: "not_configured" };
   const safe = normaliseBackupFolder(folder);
   if (!safe || safe !== folder) return { state: "invalid_folder", folder };

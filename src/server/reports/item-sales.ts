@@ -115,7 +115,7 @@ function money(v: Decimal.Value): string {
 }
 
 /** Inclusive Dhaka days of a [start, end) range. */
-export function rangeDays(range: DateRange): { from: string; to: string } {
+function rangeDays(range: DateRange): { from: string; to: string } {
   const from = dayjs(range.start).tz(DHAKA_TZ).format("YYYY-MM-DD");
   const to = dayjs(new Date(range.end.getTime() - 1)).tz(DHAKA_TZ).format("YYYY-MM-DD");
   return { from, to };

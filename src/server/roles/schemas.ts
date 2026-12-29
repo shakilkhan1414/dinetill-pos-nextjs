@@ -5,7 +5,7 @@ import { PERMISSIONS, type PermissionKey } from "@/lib/rbac/permissions";
 
 export const SUPER_ADMIN = "SUPER_ADMIN";
 /** Names a custom role may not take (compared ignoring case, spaces, underscores and hyphens). */
-export const RESERVED_ROLE_NAMES = ["SUPER_ADMIN", "MANAGER", "CASHIER", "KITCHEN"] as const;
+const RESERVED_ROLE_NAMES = ["SUPER_ADMIN", "MANAGER", "CASHIER", "KITCHEN"] as const;
 
 export const ROLE_NOT_FOUND = "Role not found";
 export const SUPER_ADMIN_READ_ONLY = "The Super Admin role always has every permission and cannot be changed";
@@ -65,7 +65,7 @@ export const PERMISSION_INFO: Record<PermissionKey, { area: PermissionArea; labe
   "settings.manage": { area: "System", label: "Shop settings", description: "Shop details, tax, receipts, security and backups." },
 };
 
-export const PERMISSION_AREAS: PermissionArea[] = ["Sales", "Orders", "Service", "Catalog & stock", "Money", "People", "Reports", "System"];
+const PERMISSION_AREAS: PermissionArea[] = ["Sales", "Orders", "Service", "Catalog & stock", "Money", "People", "Reports", "System"];
 
 /** Catalog keys grouped by area, in catalog order. */
 export function permissionsByArea(): { area: PermissionArea; keys: PermissionKey[] }[] {
@@ -75,7 +75,7 @@ export function permissionsByArea(): { area: PermissionArea; keys: PermissionKey
 const normalise = (s: string) => s.toUpperCase().replace(/[\s_-]+/g, "");
 export const isReservedRoleName = (name: string) => RESERVED_ROLE_NAMES.some((r) => normalise(r) === normalise(name));
 
-export const roleName = z
+const roleName = z
   .string()
   .transform((s) => s.trim().replace(/\s+/g, " "))
   .pipe(

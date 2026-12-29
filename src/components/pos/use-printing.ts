@@ -44,7 +44,7 @@ export function nextReceiptKind(last: LastReceipt): "RECEIPT" | "REPRINT" {
 }
 
 /** The job a "Retry" creates: receipts per `nextReceiptKind`; kitchen re-prints what was sent. */
-export function retryInputFor(input: PrintJobInput, last?: PrintOutcome): PrintJobInput {
+function retryInputFor(input: PrintJobInput, last?: PrintOutcome): PrintJobInput {
   if (input.kind === "RECEIPT" || input.kind === "REPRINT") {
     return { kind: last ? nextReceiptKind({ kind: input.kind, status: last.status }) : "REPRINT", orderId: input.orderId };
   }
@@ -92,13 +92,13 @@ export function claimAutoPrint(orderId: number): boolean {
 
 /* ------------------------------------------------------------------ hook */
 
-export const STATUS_POLL_MS = 30_000;
+const STATUS_POLL_MS = 30_000;
 const SERVER_UNREACHABLE = "Couldn't reach the server";
 
 /** One print attempt: the outcome plus the job ticket (null when no job was created). */
 export type PrintRun = { outcome: PrintOutcome; ticket: PrintJobTicket | null; nothing?: boolean };
 
-export type PrintOptions = { copies?: number };
+type PrintOptions = { copies?: number };
 
 export type Printing = {
   status: PrinterStatus | null;
@@ -175,7 +175,7 @@ export function usePrinting(): Printing {
 
 /* ------------------------------------------------- one print with a dialog */
 
-export type PrintTaskState =
+type PrintTaskState =
   | { phase: "idle" }
   | { phase: "printing" }
   | { phase: "done"; outcome: PrintOutcome };

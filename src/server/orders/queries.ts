@@ -47,9 +47,9 @@ export type OrderListRow = {
   itemCount: number;
 };
 
-export type OrderDetailLine = OrderLineView & { refundedQty: number };
+type OrderDetailLine = OrderLineView & { refundedQty: number };
 
-export type OrderDetailPayment = {
+type OrderDetailPayment = {
   id: number;
   method: PaymentMethod;
   amount: string;
@@ -58,7 +58,7 @@ export type OrderDetailPayment = {
   receivedAt: Date;
 };
 
-export type OrderDetailRefund = {
+type OrderDetailRefund = {
   id: number;
   method: PaymentMethod;
   amount: string;
@@ -68,10 +68,10 @@ export type OrderDetailRefund = {
   items: { orderItemId: number; productName: string; variantName: string; quantity: number; amount: string }[];
 };
 
-export type OrderPrintJobRow = { id: number; kind: PrintJobKind; status: PrintJobStatus; createdAt: Date };
+type OrderPrintJobRow = { id: number; kind: PrintJobKind; status: PrintJobStatus; createdAt: Date };
 
-export type RefundableLine = { orderItemId: number; name: string; variant: string; remainingQty: number; unitRefund: string };
-export type RefundableByMethod = { method: PaymentMethod; remaining: string };
+type RefundableLine = { orderItemId: number; name: string; variant: string; remainingQty: number; unitRefund: string };
+type RefundableByMethod = { method: PaymentMethod; remaining: string };
 
 export type OrderDetail = Omit<OrderView, "items" | "payments"> & {
   items: OrderDetailLine[];

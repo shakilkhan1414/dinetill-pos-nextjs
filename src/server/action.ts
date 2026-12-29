@@ -18,7 +18,7 @@ export type ActionResult<T> =
 
 export type ActionFailure = Extract<ActionResult<never>, { ok: false }>;
 
-export { DomainError };
+;
 
 
 /** Last field of an index name like `Category_slug_key` / `ProductVariant_productId_name_key`. */
@@ -33,7 +33,7 @@ function fieldFromIndexName(name: string): string | undefined {
  * `meta.driverAdapterError.cause.constraint.{fields,index}`). Composite keys
  * map to their last field.
  */
-export function uniqueField(e: Prisma.PrismaClientKnownRequestError): string | undefined {
+function uniqueField(e: Prisma.PrismaClientKnownRequestError): string | undefined {
   const meta = e.meta as
     | {
         target?: unknown;

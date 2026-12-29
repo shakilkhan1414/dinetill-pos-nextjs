@@ -29,7 +29,7 @@ const EMPLOYEE_COLUMNS: ReportColumn[] = [
   { key: "cashDifference", label: "Cash difference", kind: "money", align: "right", financial: true },
 ];
 
-export const employeeSalesReport: ReportDefinition = {
+const employeeSalesReport: ReportDefinition = {
   slug: "employee-sales",
   title: "Employee sales",
   description: "Orders, sales, pieces, discounts, refunds and cancels per cashier.",
@@ -97,9 +97,9 @@ const REFUND_COLUMNS: ReportColumn[] = [
   { key: "approvedBy", label: "Approved by", kind: "text" },
 ];
 
-export const REFUND_TYPE = { full: "Full refund", partial: "Partial refund", cancel: "Cancellation" } as const;
+const REFUND_TYPE = { full: "Full refund", partial: "Partial refund", cancel: "Cancellation" } as const;
 
-export const refundsCancellationsReport: ReportDefinition = {
+const refundsCancellationsReport: ReportDefinition = {
   slug: "refunds-cancellations",
   title: "Refunds & cancellations",
   description: "Every refund issued and order cancelled in the period, with reasons and who did it.",

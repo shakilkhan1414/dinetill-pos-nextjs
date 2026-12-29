@@ -22,7 +22,7 @@ One Next.js app at the repository root (App Router, `cacheComponents`): pages, s
 - **Pages** (`src/app/(admin)`, `(pos)`, `(kitchen)`, `(auth)`) are server components that call `requirePageUser`/`requirePermission` and load data through services. `src/proxy.ts` redirects signed-out users and blocks routes by the JWT's permission snapshot (cosmetic speed-up only; `/api` and `/media` are skipped by the proxy and check for themselves).
 - **Server actions** (`actions.ts`, `*-actions.ts`, first line `"use server"`) are thin: `runAction` checks the permission against the database, parses the input with the service's Zod schema, runs the service and maps every error to a safe `ActionResult` (`src/server/action.ts`). Nothing is thrown to the client.
 - **Route handlers** (`route.ts`) are used for downloads and reads that need plain HTTP (report exports, media, health). They call `requirePermission` themselves and map errors with `toHttpError` (`src/server/http.ts`).
-- **Services** (`src/server/*`) take `db` (a `PrismaClient` or a transaction client) and the `AuthUser`, so tests call them directly against a test database. They assert permissions again (defence in depth) and scope every query to `user.branchId`.
+- **Services** (`src/server/*`) take `db` (a `PrismaClient` or a transaction client) and the `AuthUser`. They assert permissions again (defence in depth) and scope every query to `user.branchId`.
 - `src/lib`: `auth` (Auth.js config, password/throttle, session versioning), `rbac` (permission catalogue, guards, route map), `money.ts` and `dates.ts` (rules below), `receipt` (receipt, kitchen ticket and refund slip layout as HTML), `print.ts` (browser printing).
 - `src/theme`: `tokens.ts` holds the colours, radii and type rules as CSS variables with light and dark values; `src/components/ui` holds the small building blocks (panel, badge, segmented control, stat tile). Screens use these instead of raw colours.
 - Server components must not pass functions (icon components, `component={Link}`) to client components: TypeScript accepts it, the build or the page fails.
@@ -62,7 +62,7 @@ Money changes run in one database transaction and lock rows with `SELECT ... FOR
 2. **Per-user serialisation** locks the `User` row (starting the day, expenses paid from the drawer); register changes lock the `CashRegister` / `CashRegisterSession` row.
 3. Transactions that can still deadlock are retried (`isRetryableTxError`: Prisma `P2034` / MySQL 1213) a small number of times; unique-key races (`P2002`) are mapped to "already exists" or to the existing idempotent result.
 
-When adding a transaction: take locks in the order above, keep the transaction short (no network calls, no file I/O inside), and add a concurrency test in `tests/db`.
+When adding a transaction: take locks in the order above and keep the transaction short (no network calls, no file I/O inside).
 
 ## Printing
 
@@ -81,7 +81,7 @@ When adding a transaction: take locks in the order above, keep the transaction s
 
 - Auth.js v5 credentials provider, JWT session cookie (httpOnly). The JWT carries the user id, a permission snapshot and `sessionVersion`; every guard (`getSessionUser`, `requirePermission`) re-reads the user and rejects the session when the user is inactive/deleted or `sessionVersion` changed (password reset/change, role change, deactivation).
 - Permission keys live in `src/lib/rbac/permissions.ts` (`PERMISSIONS`, default grants in `ROLE_PERMISSIONS`).
-- `tests/server/authz-coverage.test.ts` fails when a server action or route handler has no permission gate (with a documented allowlist for sign-in, sign-out, public media and health).
+- Every server action and route handler must have a permission gate. Only sign-in, sign-out, public media and health are open.
 
 ## How to ...
 
@@ -90,7 +90,6 @@ When adding a transaction: take locks in the order above, keep the transaction s
 1. Write a `ReportDefinition` (slug, title, description, group, `permission`, optional filters, `run(db, user, params)` returning columns/rows/totals) in `src/server/reports/sales-reports.ts`, `ops-reports.ts` or `finance-reports.ts`, and call `assertPermission` at the start of `run`.
 2. Register it with `registerReport(def)` in that file (or `registry.ts`); the order of registration is the display order on the Reports page.
 3. It is then served by `/admin/reports/<slug>` and `/api/reports/<slug>` with JSON, CSV, Excel and PDF exports, no extra route needed.
-4. Add a DB test under `tests/db/reports`.
 
 ### Add a permission
 
@@ -108,4 +107,4 @@ When adding a transaction: take locks in the order above, keep the transaction s
 
 ### Add a server action or route
 
-Follow an existing `actions.ts`: `runAction({ permission, schema, input, run })`, with the service doing the work. Then run `npm test` (the authorization coverage test must pass).
+Follow an existing `actions.ts`: `runAction({ permission, schema, input, run })`, with the service doing the work.

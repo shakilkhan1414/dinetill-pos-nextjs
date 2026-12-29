@@ -60,7 +60,7 @@ function Rows({ rows, paper }: { rows: Line[]; paper: Paper }) {
 }
 
 /** On-screen paper preview (white in both colour modes, like the paper) at the printer's width and columns. */
-export function ReceiptPaper({ rows, label, paper = DEFAULT_PAPER }: { rows: Line[]; label: string; paper?: Paper }) {
+function ReceiptPaper({ rows, label, paper = DEFAULT_PAPER }: { rows: Line[]; label: string; paper?: Paper }) {
   return (
     <Box
       role="document"

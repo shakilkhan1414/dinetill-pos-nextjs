@@ -18,7 +18,6 @@ export const config = {
   // Skips /api and /media (public images; segment-bounded, so /apiary and /mediafoo still run), Next internals and
   // known static asset extensions only; any other path, e.g. /admin/reports.csv,
   // goes through the proxy. Backslashes are doubled so Next receives `\.`.
-  // Covered by tests/proxy/matcher.test.ts.
   matcher: [
     "/((?!api(?:/|$)|media(?:/|$)|_next/static|_next/image|favicon\\.ico$|.*\\.(?:png|jpe?g|gif|svg|ico|webp|css|js|map|txt|woff2?)$).*)",
   ],

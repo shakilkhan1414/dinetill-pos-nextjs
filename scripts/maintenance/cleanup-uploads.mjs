@@ -12,25 +12,26 @@
  *   --env <path>         env file with DATABASE_URL / UPLOAD_DIR (default .env)
  *
  * Only regular files directly inside the known kind folders
- * (categories, products, receipts) are considered; symbolic links and
+ * (categories, products, shop, receipts) are considered; symbolic links and
  * everything else are left alone. Exit code 0 = ok, 1 = failure.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const KINDS = ["categories", "products", "receipts"];
-export const DEFAULT_MIN_AGE_DAYS = 7;
+const KINDS = ["categories", "products", "shop", "receipts"];
+const DEFAULT_MIN_AGE_DAYS = 7;
 
 /** Queries whose rows hold `/media/<kind>/<file>` URLs. */
-export const REFERENCE_QUERIES = [
+const REFERENCE_QUERIES = [
   "SELECT image AS url FROM Category WHERE image IS NOT NULL",
   "SELECT image AS url FROM Product WHERE image IS NOT NULL",
+  "SELECT logo AS url FROM ShopSettings WHERE logo IS NOT NULL",
   "SELECT attachment AS url FROM Expense WHERE attachment IS NOT NULL",
 ];
 
 /** Normalises referenced URLs to `<kind>/<file>` keys. */
-export function referencedKeys(urls) {
+function referencedKeys(urls) {
   const keys = new Set();
   for (const u of urls) {
     if (typeof u === "string" && u.startsWith("/media/")) keys.add(u.slice("/media/".length));
@@ -42,7 +43,7 @@ export function referencedKeys(urls) {
  * Files below `root` (kind folders only) that are not in `referenced` and are
  * older than `minAgeDays`. Returns [{ key, file, size, ageDays }].
  */
-export function findOrphans(root, referenced, { minAgeDays = DEFAULT_MIN_AGE_DAYS, now = Date.now() } = {}) {
+function findOrphans(root, referenced, { minAgeDays = DEFAULT_MIN_AGE_DAYS, now = Date.now() } = {}) {
   const out = [];
   for (const kind of KINDS) {
     const dir = path.join(root, kind);
@@ -115,9 +116,7 @@ async function main() {
   if (!apply && orphans.length) console.log("Nothing was deleted. Re-run with --apply to delete these files.");
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().catch((e) => {
-    console.error(`cleanup-uploads failed: ${e.message}`);
-    process.exit(1);
-  });
-}
+main().catch((e) => {
+  console.error(`cleanup-uploads failed: ${e.message}`);
+  process.exit(1);
+});

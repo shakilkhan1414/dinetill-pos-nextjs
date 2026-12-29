@@ -20,11 +20,9 @@ export type PrintDeps = {
   report: (jobId: number, status: PrintStatus, error?: string) => Promise<unknown>;
   /** Overrides the copy count (default: printer copies for receipts, else 1). */
   copies?: number;
-  /** Tests pass a fake; default: the hidden-iframe print below. */
-  browserPrint?: (html: string) => Promise<void>;
 };
 
-export const BROWSER_PRINT_FAILED = "Browser printing failed";
+const BROWSER_PRINT_FAILED = "Browser printing failed";
 
 function documentLines(t: PrintJobTicket): Line[] {
   const p = t.payload;
@@ -58,7 +56,7 @@ export async function printTicket(job: CreatePrintJobResult, deps: PrintDeps): P
       paperWidthMm: printer.paperWidthMm,
       charsPerLine: printer.charsPerLine,
     });
-    await (deps.browserPrint ?? browserPrint)(html);
+    await browserPrint(html);
     outcome = { status: "SUCCESS" };
   } catch (e) {
     outcome = { status: "FAILED", error: messageOf(e) };
@@ -72,7 +70,7 @@ export async function printTicket(job: CreatePrintJobResult, deps: PrintDeps): P
 }
 
 /** Longest wait for the hidden print frame to load before giving up (so a job is always reported). */
-export const BROWSER_PRINT_TIMEOUT_MS = 10_000;
+const BROWSER_PRINT_TIMEOUT_MS = 10_000;
 
 /**
  * Prints `html` through a hidden iframe and removes the iframe afterwards.

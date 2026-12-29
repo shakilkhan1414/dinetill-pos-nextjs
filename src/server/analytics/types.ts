@@ -3,7 +3,7 @@
  * client components); counts are numbers.
  */
 
-export type Money = string;
+type Money = string;
 
 export type DashboardKpis = {
   totalSales: Money;

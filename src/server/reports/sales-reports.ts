@@ -49,7 +49,7 @@ const pct = (part: Decimal.Value, whole: Decimal.Value) =>
 const dhaka = (d: Date) => dayjs(d).tz(DHAKA_TZ);
 
 /** Every Dhaka calendar day (YYYY-MM-DD) whose start lies in [start, end) — same as the dashboard. */
-export function dhakaDays(range: DateRange): string[] {
+function dhakaDays(range: DateRange): string[] {
   const days: string[] = [];
   let d = dhaka(range.start).startOf("day");
   if (d.toDate() < range.start) d = d.add(1, "day");
@@ -236,7 +236,7 @@ function groupDays(days: string[], keyOf: (d: string) => string, label: (key: st
   return [...map.entries()].map(([key, ds]) => ({ key, days: ds, label: label(key, ds) }));
 }
 
-export const dailySales = timeReport(
+const dailySales = timeReport(
   "daily-sales",
   "Daily sales",
   "One row per day: orders, gross and net sales, discounts, tax, refunds, average order value and pieces.",
@@ -244,7 +244,7 @@ export const dailySales = timeReport(
   async (days) => days.map((d) => ({ key: d, days: [d], label: { date: d } })),
 );
 
-export const weeklySales = timeReport(
+const weeklySales = timeReport(
   "weekly-sales",
   "Weekly sales",
   "Sales per week (weeks start on the shop's week start day), limited to the selected range.",
@@ -263,7 +263,7 @@ export const weeklySales = timeReport(
   },
 );
 
-export const monthlySales = timeReport(
+const monthlySales = timeReport(
   "monthly-sales",
   "Monthly sales",
   "Sales per calendar month, limited to the selected range.",
@@ -271,7 +271,7 @@ export const monthlySales = timeReport(
   async (days) => groupDays(days, (d) => d.slice(0, 7), (k) => ({ month: k })),
 );
 
-export const yearlySales = timeReport(
+const yearlySales = timeReport(
   "yearly-sales",
   "Yearly sales",
   "Sales per calendar year, limited to the selected range.",
@@ -294,7 +294,7 @@ const PRODUCT_COLUMNS: ReportColumn[] = [
   { key: "netSales", label: "Net sales", kind: "money", align: "right" },
 ];
 
-export const productSales: ReportDefinition = {
+const productSales: ReportDefinition = {
   slug: "product-sales",
   title: "Product sales",
   description: "For every product and size: orders, quantity, pieces, line sales, refunds and net.",
@@ -352,7 +352,7 @@ const CATEGORY_COLUMNS: ReportColumn[] = [
   { key: "share", label: "Share of net %", kind: "percent", align: "right" },
 ];
 
-export const categorySales: ReportDefinition = {
+const categorySales: ReportDefinition = {
   slug: "category-sales",
   title: "Category sales",
   description: "Per category: orders, quantity, pieces, line sales, net and share of the total.",
@@ -411,7 +411,7 @@ const PAYMENT_COLUMNS: ReportColumn[] = [
   { key: "net", label: "Net", kind: "money", align: "right" },
 ];
 
-export const paymentMethods: ReportDefinition = {
+const paymentMethods: ReportDefinition = {
   slug: "payment-methods",
   title: "Payment methods",
   description: "Per payment method: payments, amount, share, refunds and net. Split payments count once per method.",

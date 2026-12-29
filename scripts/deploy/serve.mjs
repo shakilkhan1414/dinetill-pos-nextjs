@@ -7,18 +7,16 @@
  *   node scripts/deploy/serve.mjs --cwd . --log logs/web.log
  *        [--max-bytes 10485760] [--keep 5] -- start -p 3000 -H 0.0.0.0
  *
- * Everything after `--` is passed to the Next.js CLI. `--command <file>`
- * replaces the Next.js CLI with another Node script (used by tests).
+ * Everything after `--` is passed to the Next.js CLI.
  * Exit code = the child's exit code.
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
-export function parseArgs(argv) {
-  const opts = { cwd: process.cwd(), log: "web.log", maxBytes: 10 * 1024 * 1024, keep: 5, command: null, rest: [] };
+function parseArgs(argv) {
+  const opts = { cwd: process.cwd(), log: "web.log", maxBytes: 10 * 1024 * 1024, keep: 5, rest: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--") {
@@ -30,7 +28,6 @@ export function parseArgs(argv) {
     else if (a === "--log") opts.log = v;
     else if (a === "--max-bytes") opts.maxBytes = Number(v);
     else if (a === "--keep") opts.keep = Number(v);
-    else if (a === "--command") opts.command = v;
     else throw new Error(`Unknown option ${a}`);
     i++;
   }
@@ -40,14 +37,14 @@ export function parseArgs(argv) {
 }
 
 /** web.log -> web.log.1 -> ... -> web.log.<keep>; the oldest is deleted. Throws on file-system errors. */
-export function rotate(logPath, keep, fsi = fs) {
+function rotate(logPath, keep) {
   const oldest = `${logPath}.${keep}`;
-  if (fsi.existsSync(oldest)) fsi.rmSync(oldest, { force: true });
+  if (fs.existsSync(oldest)) fs.rmSync(oldest, { force: true });
   for (let i = keep - 1; i >= 1; i--) {
     const from = `${logPath}.${i}`;
-    if (fsi.existsSync(from)) fsi.renameSync(from, `${logPath}.${i + 1}`);
+    if (fs.existsSync(from)) fs.renameSync(from, `${logPath}.${i + 1}`);
   }
-  if (fsi.existsSync(logPath)) fsi.renameSync(logPath, `${logPath}.1`);
+  if (fs.existsSync(logPath)) fs.renameSync(logPath, `${logPath}.1`);
 }
 
 const ROTATE_RETRY_MS = 60_000;
@@ -61,16 +58,14 @@ const MAX_PARTIAL = 64 * 1024;
  *   retry rotation after a minute;
  * - a line that cannot be appended is dropped and counted; the next line that
  *   can be written is preceded by a note with the number of dropped lines.
- * `fsi` lets tests inject failing file-system calls.
  */
-export function createLogWriter(logPath, maxBytes, keep, fsi = fs) {
+function createLogWriter(logPath, maxBytes, keep) {
   let size = 0;
   let dropped = 0;
-  let rotateFailures = 0;
   let rotateBlockedUntil = 0;
   try {
-    fsi.mkdirSync(path.dirname(logPath), { recursive: true });
-    size = fsi.existsSync(logPath) ? fsi.statSync(logPath).size : 0;
+    fs.mkdirSync(path.dirname(logPath), { recursive: true });
+    size = fs.existsSync(logPath) ? fs.statSync(logPath).size : 0;
   } catch {
     size = 0;
   }
@@ -78,26 +73,25 @@ export function createLogWriter(logPath, maxBytes, keep, fsi = fs) {
   const tryRotate = () => {
     if (Date.now() < rotateBlockedUntil) return;
     try {
-      rotate(logPath, keep, fsi);
+      rotate(logPath, keep);
       size = 0;
       return;
     } catch {
-      rotateFailures++;
+      /* locked: copy it away below */
     }
     try {
       // The live file may be held open by another program: keep its name, copy it away and empty it.
-      fsi.copyFileSync(logPath, `${logPath}.1`);
-      fsi.truncateSync(logPath, 0);
+      fs.copyFileSync(logPath, `${logPath}.1`);
+      fs.truncateSync(logPath, 0);
       size = 0;
     } catch {
-      rotateFailures++;
       rotateBlockedUntil = Date.now() + ROTATE_RETRY_MS;
     }
   };
 
   const append = (text) => {
     try {
-      fsi.appendFileSync(logPath, text);
+      fs.appendFileSync(logPath, text);
       size += Buffer.byteLength(text);
       return true;
     } catch {
@@ -146,9 +140,6 @@ export function createLogWriter(logPath, maxBytes, keep, fsi = fs) {
         partial[s] = "";
       }
     },
-    stats() {
-      return { dropped, rotateFailures };
-    },
   };
 }
 
@@ -157,11 +148,11 @@ function resolveNextBin(cwd) {
   return require.resolve("next/dist/bin/next");
 }
 
-export function main(argv) {
+function main(argv) {
   const opts = parseArgs(argv);
   const cwd = path.resolve(opts.cwd);
   const log = createLogWriter(path.resolve(opts.log), opts.maxBytes, opts.keep);
-  const script = opts.command ? path.resolve(opts.command) : resolveNextBin(cwd);
+  const script = resolveNextBin(cwd);
   log.line(`[serve] starting: node ${path.basename(script)} ${opts.rest.join(" ")} (cwd ${cwd}, pid ${process.pid})`);
 
   const child = spawn(process.execPath, [script, ...opts.rest], {
@@ -192,13 +183,9 @@ export function main(argv) {
   });
 }
 
-const samePath = (a, b) => (process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b);
-const invokedDirectly = Boolean(process.argv[1]) && samePath(path.resolve(process.argv[1]), fileURLToPath(import.meta.url));
-if (invokedDirectly) {
-  try {
-    main(process.argv.slice(2));
-  } catch (e) {
-    console.error(`serve.mjs: ${e.message}`);
-    process.exit(2);
-  }
+try {
+  main(process.argv.slice(2));
+} catch (e) {
+  console.error(`serve.mjs: ${e.message}`);
+  process.exit(2);
 }

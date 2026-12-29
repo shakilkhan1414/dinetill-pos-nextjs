@@ -4,7 +4,7 @@ import { loadAuthUser } from "@/lib/rbac/check";
 import { sessionTimeoutMinutes } from "./session-timeout";
 
 /** How long a JWT's user/permissions snapshot is trusted before re-reading the DB. */
-export const TOKEN_REFRESH_MS = 60_000;
+const TOKEN_REFRESH_MS = 60_000;
 
 /**
  * `sv` = the account's `sessionVersion` when the token was issued. It is never
@@ -13,7 +13,7 @@ export const TOKEN_REFRESH_MS = 60_000;
 export type AuthTokenFields = { authUser?: AuthUser; refreshedAt?: number; signedInAt?: number; sv?: number };
 
 /** A token's session version; tokens issued before `sv` existed count as 0. */
-export function tokenSessionVersion(token: { sv?: unknown } | null | undefined): number {
+function tokenSessionVersion(token: { sv?: unknown } | null | undefined): number {
   const sv = token?.sv;
   return typeof sv === "number" && Number.isInteger(sv) ? sv : 0;
 }

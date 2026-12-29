@@ -8,16 +8,16 @@ import { z } from "zod";
  */
 
 export const SETTINGS_MISSING = "Shop settings are missing for this branch";
-export const BACKUP_FOLDER_INVALID = "Backup folder must be a full Windows path like D:\\DineTill\\Backups";
-export const BACKUP_FOLDER_UNC =
+const BACKUP_FOLDER_INVALID = "Backup folder must be a full Windows path like D:\\DineTill\\Backups";
+const BACKUP_FOLDER_UNC =
   "Network paths (\\\\server\\share) are not supported: use a folder on a local drive, e.g. D:\\DineTill\\Backups or a USB drive, and copy the archives off-site separately";
 
 /** `\\server\share` style (UNC) path, including `\\?\` / `\\.\` device paths. */
-export const isUncPath = (raw: string) => /^[\\/]{2}/.test(raw.trim());
+const isUncPath = (raw: string) => /^[\\/]{2}/.test(raw.trim());
 
-export const ROUNDING_STEPS = [0, 1, 5] as const;
-export const RECEIPT_TEXT_MAX = 500;
-export const RECEIPT_TEXT_MAX_LINES = 12;
+const ROUNDING_STEPS = [0, 1, 5] as const;
+const RECEIPT_TEXT_MAX = 500;
+const RECEIPT_TEXT_MAX_LINES = 12;
 
 const int = (label: string, min: number, max: number) =>
   z

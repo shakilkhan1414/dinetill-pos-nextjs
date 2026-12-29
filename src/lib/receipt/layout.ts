@@ -52,7 +52,7 @@ function wrapPlain(text: string, w: number): string[] {
 }
 
 /** Wrap one paragraph, keeping a short leading indent (e.g. "  Cash") on every line. */
-export function wrap(text: string, w: number): string[] {
+function wrap(text: string, w: number): string[] {
   const t = oneLine(text).replace(/ +$/, "");
   if (width(t) <= w) return [t];
   const indent = /^ */.exec(t)![0];

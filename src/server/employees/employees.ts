@@ -34,7 +34,7 @@ import {
 
 export type Db = PrismaClient | Prisma.TransactionClient;
 
-export type EmployeeAccount = {
+type EmployeeAccount = {
   userId: number;
   username: string;
   roleId: number;
@@ -76,7 +76,7 @@ export function inTx<T>(db: Db, fn: (tx: Prisma.TransactionClient) => Promise<T>
   return "$transaction" in db ? db.$transaction(fn) : fn(db);
 }
 
-export const employeeInclude = {
+const employeeInclude = {
   user: {
     select: {
       id: true,
@@ -171,7 +171,7 @@ export async function passwordMinLength(db: Db, branchId: number): Promise<numbe
 }
 
 /** Discount limit rule: non-admins may not raise a limit above the cashier cap. */
-export function assertDiscountAllowed(actor: AuthUser, next: string, current?: string) {
+function assertDiscountAllowed(actor: AuthUser, next: string, current?: string) {
   if (isAdmin(actor)) return;
   if (current !== undefined && new Decimal(next).eq(current)) return;
   if (new Decimal(next).gt(NON_ADMIN_DISCOUNT_CAP)) {

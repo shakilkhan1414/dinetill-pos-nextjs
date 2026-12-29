@@ -42,7 +42,7 @@ None of these needs administrator rights while running. Administrator rights are
 | `UPLOAD_DIR` | no (default `storage/uploads`) | `D:/DineTill/uploads` | Uploaded product images and expense receipts; a relative value is relative to the app folder. `backup.ps1` and `update.ps1` read it from `.env` and back the folder up with the database. Restrict it like `C:\DineTill` (it holds expense receipts). |
 | `INITIAL_ADMIN_USERNAME`, `INITIAL_ADMIN_PASSWORD` | install only | `owner` | Read once by `npm run db:seed:prod` to create the first Super Admin (must change the password at first sign-in). `install.ps1` passes them in memory; never keep them in `.env` (`preflight.ps1` warns). Ignored once an active Super Admin exists. |
 
-`NODE_ENV=production` is set by `next start` (and `scripts\deploy\serve.mjs`). Development-only keys (`DATABASE_URL_TEST`, `SHADOW_DATABASE_URL`) do not belong on the till PC.
+`NODE_ENV=production` is set by `next start` (and `scripts\deploy\serve.mjs`). The development-only key `SHADOW_DATABASE_URL` does not belong on the till PC.
 
 Behaviour worth knowing in production:
 
@@ -240,5 +240,5 @@ All in `scripts\deploy` (Windows PowerShell 5.1, run with `powershell -NoProfile
 
 ## For developers
 
-- Development setup (XAMPP, dev seed, tests) is in the [README](../README.md#development).
+- Development setup (XAMPP, dev seed) is in the [README](../README.md#development).
 - Architecture and rules for changes: [ARCHITECTURE.md](ARCHITECTURE.md).

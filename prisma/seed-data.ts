@@ -21,7 +21,6 @@ export const DEMO_USERS = [
 ] as const;
 
 // Starter fast-food menu for development. Categories with countsPieces feed the "pieces sold" figures.
-// The DB tests rely on Crispy Chicken Wings, Crispy Beef Bites and Coke 250ml with these prices.
 const CATEGORIES = [
   { name: "Burgers", slug: "burgers", sortOrder: 0, countsPieces: true },
   { name: "Fried Chicken", slug: "fried-chicken", sortOrder: 10, countsPieces: true },
@@ -71,7 +70,7 @@ const PRODUCTS: ProductSeed[] = [
   { name: "Coffee", slug: "coffee", category: "drinks", variants: [{ name: "Regular", pieces: 0, price: "90" }] },
 ];
 
-/** Add-on groups and the categories whose products ask them. None is required, and the products the DB tests sell have none. */
+/** Add-on groups and the categories whose products ask them. None is required. */
 const MODIFIER_GROUPS = [
   { name: "Burger extras", min: 0, max: 5, categories: ["burgers"], options: [["Extra cheese", "30"], ["Fried egg", "25"], ["Beef bacon", "60"], ["Jalapeños", "20"], ["Extra patty", "110"]] },
   { name: "Leave out", min: 0, max: 4, categories: ["burgers", "wraps-and-sandwiches"], options: [["No onion", "0"], ["No tomato", "0"], ["No mayo", "0"], ["No pickles", "0"]] },
@@ -102,7 +101,7 @@ const EXPENSE_CATEGORIES = [
 ];
 
 /** Throws when NODE_ENV is production: the dev seed creates demo users with known passwords. */
-export function assertDevSeedAllowed(nodeEnv: string | undefined = process.env.NODE_ENV): void {
+function assertDevSeedAllowed(nodeEnv: string | undefined = process.env.NODE_ENV): void {
   if (nodeEnv === "production") {
     throw new Error(
       "Refusing to run the development seed with NODE_ENV=production (it creates demo users with known passwords). Use `npm run db:seed:prod`.",
@@ -191,7 +190,7 @@ export async function seedFoundation(prisma: PrismaClient): Promise<{ branchId: 
  * Throws when the database already has a real (non-demo) super admin, i.e.
  * looks like a production database, unless `force` (`db:seed -- --force-dev`).
  */
-export async function assertNotRealDatabase(prisma: PrismaClient, force = false): Promise<void> {
+async function assertNotRealDatabase(prisma: PrismaClient, force = false): Promise<void> {
   if (force) return;
   const real = await prisma.user.findFirst({
     where: {

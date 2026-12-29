@@ -12,7 +12,7 @@ export type RangePreset = "today" | "yesterday" | "this_week" | "this_month" | "
 
 const inDhaka = (d: Date) => dayjs(d).tz(DHAKA_TZ);
 
-export function dhakaDayRange(d: Date): DateRange {
+function dhakaDayRange(d: Date): DateRange {
   const s = inDhaka(d).startOf("day");
   return { start: s.toDate(), end: s.add(1, "day").toDate() };
 }

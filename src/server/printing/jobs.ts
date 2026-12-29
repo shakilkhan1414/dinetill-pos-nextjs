@@ -24,7 +24,7 @@ import {
   type PrintJobReportInput,
 } from "./schemas";
 
-export type PrintPayload =
+type PrintPayload =
   | { type: "receipt"; data: ReceiptData; fields: ReceiptFields }
   | { type: "kitchen"; data: KitchenTicketData }
   | { type: "refund"; data: RefundSlipData; fields: ReceiptFields }

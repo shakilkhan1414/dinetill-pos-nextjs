@@ -1,5 +1,5 @@
 /** Device-independent receipt content; `layout` fits it to a printer's columns. */
-export type Align = "left" | "center" | "right";
+type Align = "left" | "center" | "right";
 export type Size = "normal" | "double";
 
 export type Line =

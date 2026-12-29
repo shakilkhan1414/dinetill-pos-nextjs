@@ -29,7 +29,7 @@ import { tabular, ui } from "@/theme/tokens";
 import type { Printing } from "./use-printing";
 
 /** Today's Dhaka date as YYYY-MM-DD. */
-export function dhakaToday(now = new Date()): string {
+function dhakaToday(now = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 

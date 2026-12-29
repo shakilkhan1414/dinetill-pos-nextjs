@@ -57,7 +57,7 @@ export type SessionSummary = {
   note: string | null;
 };
 
-export type UnpaidOrderWarning = { id: number; invoiceNo: string; total: string; customerName: string | null; tableNo: string | null };
+type UnpaidOrderWarning = { id: number; invoiceNo: string; total: string; customerName: string | null; tableNo: string | null };
 export type CloseShiftResult = { session: SessionSummary; unpaidOrders: UnpaidOrderWarning[] };
 
 const summaryInclude = {
@@ -87,7 +87,7 @@ function toSummary(s: SessionRow, liveExpected: string | null): SessionSummary {
 }
 
 /** Live expected cash of a session from its transactions (the binding formula). */
-export async function expectedFor(db: Db, sessionId: number, openingBalance: { toString(): string }): Promise<string> {
+async function expectedFor(db: Db, sessionId: number, openingBalance: { toString(): string }): Promise<string> {
   const txns = await db.cashRegisterTransaction.findMany({ where: { sessionId }, select: { type: true, amount: true } });
   return computeExpected(openingBalance, txns);
 }
@@ -400,7 +400,7 @@ export type MyShift = {
 };
 
 /** Leaves the live expected cash of an open shift out of the past-days list. */
-export function toMyShift(s: SessionSummary): MyShift {
+function toMyShift(s: SessionSummary): MyShift {
   const closed = s.status === "CLOSED";
   return {
     id: s.id,

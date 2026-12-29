@@ -1,5 +1,5 @@
 /** Payment methods in the order they are listed everywhere. */
-export const PAYMENT_METHODS = [
+const PAYMENT_METHODS = [
   { key: "CASH", label: "Cash" },
   { key: "CARD", label: "Card" },
   { key: "BKASH", label: "bKash" },
