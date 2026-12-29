@@ -1,15 +1,14 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import Box from "@mui/material/Box";
-import Skeleton from "@mui/material/Skeleton";
 import { inclusiveDhakaDates, rangeLabel } from "@/components/dashboard/range";
 import { prisma } from "@/lib/db";
 import { requirePageUser } from "@/lib/rbac/page";
 import { parseRangeParams } from "@/server/analytics/dashboard";
 import { getItemSalesReport } from "@/server/reports/item-sales";
+import PageSkeleton from "@/components/admin/PageSkeleton";
 import ItemSalesClient from "./ItemSalesClient";
 
-export const metadata: Metadata = { title: "Item Sales Report · DineTill POS" };
+export const metadata: Metadata = { title: "Item sales" };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -36,25 +35,9 @@ async function ItemSales({ searchParams }: { searchParams: SearchParams }) {
   );
 }
 
-function Skel() {
-  return (
-    <Box sx={{ maxWidth: 1360 }} aria-busy="true" aria-label="Loading report">
-      <Skeleton variant="text" width={120} />
-      <Skeleton variant="rounded" height={42} width={300} sx={{ mb: 4 }} />
-      <Skeleton variant="rounded" height={36} sx={{ maxWidth: 620, mb: 3 }} />
-      <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", md: "repeat(3, 1fr)" } }}>
-        {Array.from({ length: 6 }, (_, i) => (
-          <Skeleton key={i} variant="rounded" height={110} sx={{ borderRadius: "14px" }} />
-        ))}
-      </Box>
-      <Skeleton variant="rounded" height={320} sx={{ mt: 3, borderRadius: "14px" }} />
-    </Box>
-  );
-}
-
 export default function ItemSalesPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <Suspense fallback={<Skel />}>
+    <Suspense fallback={<PageSkeleton label="item sales" tiles={6} />}>
       <ItemSales searchParams={searchParams} />
     </Suspense>
   );

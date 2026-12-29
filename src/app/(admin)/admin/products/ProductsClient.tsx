@@ -1,107 +1,49 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { motion, useReducedMotion } from "framer-motion";
 import type { ColumnDef } from "@tanstack/react-table";
-import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
-import IconButton from "@mui/material/IconButton";
-import InputAdornment from "@mui/material/InputAdornment";
-import LinearProgress from "@mui/material/LinearProgress";
 import MenuItem from "@mui/material/MenuItem";
-import Snackbar from "@mui/material/Snackbar";
 import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
-import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
-import { Pencil, Plus, Search, Sparkles, Star, Trash2, UtensilsCrossed } from "lucide-react";
+import { Pencil, Plus, Sparkles, Star, Trash2, UtensilsCrossed } from "lucide-react";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import DataTable from "@/components/admin/DataTable";
 import PageHeader from "@/components/admin/PageHeader";
-import { AppMark } from "@/components/brand/Logo";
 import { formatBDT } from "@/lib/money";
 import type { ActionResult } from "@/server/action";
 import type { ProductListRow } from "@/server/catalog/products";
-import { brand } from "@/theme/theme";
+import { ui } from "@/theme/tokens";
+import FilterBar from "@/components/admin/FilterBar";
+import IconAction from "@/components/admin/IconAction";
+import Thumb from "@/components/admin/Thumb";
+import Badge from "@/components/ui/Badge";
+import EmptyState from "@/components/ui/EmptyState";
+import SearchField from "@/components/ui/SearchField";
+import { useToast } from "@/components/ui/Toast";
+import { callAction } from "@/lib/call-action";
 import { deleteProductAction, setProductAvailabilityAction, setProductFlagsAction } from "./actions";
 
 type Status = "all" | "available" | "unavailable";
 type Filter = { search: string; categoryId: number | null; status: Status };
-type Toast = { severity: "success" | "error"; message: string };
-
 /** "৳100" for whole taka, "৳99.50" otherwise. */
 const taka = (v: string) => formatBDT(v).replace(/\.00$/, "");
 const priceRange = (r: ProductListRow) => (r.priceFrom === r.priceTo ? taka(r.priceFrom) : `${taka(r.priceFrom)} – ${taka(r.priceTo)}`);
-
-function Thumb({ src, name }: { src: string | null; name: string }) {
-  return (
-    <Box
-      sx={{
-        width: 44,
-        height: 44,
-        borderRadius: "12px",
-        overflow: "hidden",
-        bgcolor: brand.creamDeep,
-        display: "grid",
-        placeItems: "center",
-        flexShrink: 0,
-      }}
-    >
-      {src ? (
-        // eslint-disable-next-line @next/next/no-img-element -- served by /media with long cache headers
-        <img src={src} alt={name} width={44} height={44} style={{ objectFit: "cover" }} loading="lazy" />
-      ) : (
-        <UtensilsCrossed size={18} color={brand.muted} aria-hidden />
-      )}
-    </Box>
-  );
-}
-
-function EmptyState({ filtered, onClear }: { filtered: boolean; onClear: () => void }) {
-  const reduce = useReducedMotion();
-  return (
-    <motion.div initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
-      <Box sx={{ display: "grid", justifyItems: "center", gap: 1.5 }}>
-        <AppMark size={64} />
-        {filtered ? (
-          <>
-            <Typography sx={{ fontWeight: 700 }}>No products match these filters</Typography>
-            <Button variant="outlined" onClick={onClear}>
-              Clear filters
-            </Button>
-          </>
-        ) : (
-          <>
-            <Typography sx={{ fontWeight: 700 }}>No products yet — add your first one</Typography>
-            <Typography sx={{ color: "text.secondary", maxWidth: 400 }}>
-              Products are what the cashier sells, e.g. Crispy Chicken Wings with 5 / 8 / 10 pcs portions.
-            </Typography>
-            <Button component={Link} href="/admin/products/new" variant="contained" startIcon={<Plus size={18} />} sx={{ mt: 1 }}>
-              Add product
-            </Button>
-          </>
-        )}
-      </Box>
-    </motion.div>
-  );
-}
 
 export default function ProductsClient({
   rows,
   categories,
   filter,
   total,
-  saved,
 }: {
   rows: ProductListRow[];
   categories: { id: number; name: string }[];
   filter: Filter;
   total: number;
-  saved: string | null;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -109,7 +51,7 @@ export default function ProductsClient({
   const [busy, startBusy] = useTransition();
   const [search, setSearch] = useState(filter.search);
   const [toDelete, setToDelete] = useState<ProductListRow | null>(null);
-  const [toast, setToast] = useState<Toast | null>(saved ? { severity: "success", message: saved } : null);
+  const toast = useToast();
 
   const go = (next: Partial<Filter>) => {
     const f = { ...filter, search, ...next };
@@ -121,11 +63,7 @@ export default function ProductsClient({
     startNav(() => router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false }));
   };
 
-  // Drop the one-shot `saved` flash from the URL; debounce search into the URL.
-  useEffect(() => {
-    if (saved) go({});
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on arrival
-  }, []);
+  // Debounce the search box into the URL.
   useEffect(() => {
     if (search === filter.search) return;
     const t = setTimeout(() => go({ search }), 300);
@@ -133,33 +71,25 @@ export default function ProductsClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `go` closes over the latest filter
   }, [search]);
 
-  const run = <T,>(action: () => Promise<ActionResult<T>>, success: string, after?: () => void) =>
-    startBusy(async () => {
-      let result: ActionResult<T>;
-      try {
-        result = await action();
-      } catch {
-        result = { ok: false, error: "Could not reach the server. Please try again." };
-      }
-      setToast(result.ok ? { severity: "success", message: success } : { severity: "error", message: result.error });
-      after?.();
-    });
+  const run = useCallback(
+    <T,>(action: () => Promise<ActionResult<T>>, success: string, after?: () => void) =>
+      startBusy(async () => {
+        const result = await callAction(action);
+        toast(result.ok ? { severity: "success", message: success } : { severity: "error", message: result.error });
+        after?.();
+      }),
+    [toast],
+  );
 
   const columns = useMemo<ColumnDef<ProductListRow>[]>(
     () => [
-      {
-        id: "image",
-        header: "",
-        meta: { width: 64 },
-        cell: ({ row }) => <Thumb src={row.original.image} name={row.original.name} />,
-      },
       {
         accessorKey: "name",
         header: "Name",
         cell: ({ row }) => {
           const p = row.original;
           return (
-            <Box sx={{ minWidth: 0 }}>
+            <Thumb src={p.image} name={p.name} category={p.categoryName}>
               <Typography
                 component={Link}
                 href={`/admin/products/${p.id}`}
@@ -167,11 +97,12 @@ export default function ProductsClient({
               >
                 {p.name}
               </Typography>
-              <Box sx={{ display: "flex", gap: 0.75, mt: 0.5, flexWrap: "wrap" }}>
-                {p.countsPieces ? <Chip size="small" label="Pieces" sx={{ bgcolor: "rgba(232,163,61,0.22)", color: brand.charcoal, height: 20 }} /> : null}
-                {p.isAvailable ? null : <Chip size="small" label="Unavailable" variant="outlined" sx={{ height: 20 }} />}
-              </Box>
-            </Box>
+              {p.isAvailable ? null : (
+                <Box sx={{ mt: 0.25 }}>
+                  <Badge>Off the menu</Badge>
+                </Box>
+              )}
+            </Thumb>
           );
         },
       },
@@ -183,48 +114,28 @@ export default function ProductsClient({
       },
       {
         id: "flags",
-        header: "Flags",
-        meta: { align: "center", width: 104 },
+        header: "Highlight",
+        meta: { align: "center", width: 104, hideOnMobile: true },
         cell: ({ row }) => {
           const p = row.original;
           return (
             <Box sx={{ display: "inline-flex", gap: 0.25 }}>
-              <Tooltip title={p.isPopular ? "Popular — click to unmark" : "Mark as popular"}>
-                <span>
-                  <IconButton
-                    size="small"
-                    aria-label={`${p.isPopular ? "Unmark" : "Mark"} ${p.name} as popular`}
-                    aria-pressed={p.isPopular}
-                    disabled={busy}
-                    onClick={() =>
-                      run(
-                        () => setProductFlagsAction({ id: p.id, isPopular: !p.isPopular }),
-                        p.isPopular ? `${p.name} unmarked as popular` : `${p.name} marked popular`,
-                      )
-                    }
-                  >
-                    <Star size={18} color={p.isPopular ? brand.saffron : brand.muted} fill={p.isPopular ? brand.saffron : "none"} />
-                  </IconButton>
-                </span>
-              </Tooltip>
-              <Tooltip title={p.isFeatured ? "Featured — click to unmark" : "Mark as featured"}>
-                <span>
-                  <IconButton
-                    size="small"
-                    aria-label={`${p.isFeatured ? "Unmark" : "Mark"} ${p.name} as featured`}
-                    aria-pressed={p.isFeatured}
-                    disabled={busy}
-                    onClick={() =>
-                      run(
-                        () => setProductFlagsAction({ id: p.id, isFeatured: !p.isFeatured }),
-                        p.isFeatured ? `${p.name} unmarked as featured` : `${p.name} marked featured`,
-                      )
-                    }
-                  >
-                    <Sparkles size={18} color={p.isFeatured ? brand.red : brand.muted} fill={p.isFeatured ? "rgba(178,58,40,0.2)" : "none"} />
-                  </IconButton>
-                </span>
-              </Tooltip>
+              <IconAction
+                title={p.isPopular ? "Popular: tap to unmark" : "Mark as popular"}
+                label={`${p.isPopular ? "Unmark" : "Mark"} ${p.name} as popular`}
+                pressed={p.isPopular}
+                disabled={busy}
+                icon={<Star size={18} color={p.isPopular ? ui.accent : undefined} fill={p.isPopular ? ui.accent : "none"} />}
+                onClick={() => run(() => setProductFlagsAction({ id: p.id, isPopular: !p.isPopular }), p.isPopular ? `${p.name} unmarked as popular` : `${p.name} marked popular`)}
+              />
+              <IconAction
+                title={p.isFeatured ? "Featured: tap to unmark" : "Mark as featured"}
+                label={`${p.isFeatured ? "Unmark" : "Mark"} ${p.name} as featured`}
+                pressed={p.isFeatured}
+                disabled={busy}
+                icon={<Sparkles size={18} color={p.isFeatured ? ui.primary : undefined} fill={p.isFeatured ? ui.primarySoft : "none"} />}
+                onClick={() => run(() => setProductFlagsAction({ id: p.id, isFeatured: !p.isFeatured }), p.isFeatured ? `${p.name} unmarked as featured` : `${p.name} marked featured`)}
+              />
             </Box>
           );
         },
@@ -239,7 +150,7 @@ export default function ProductsClient({
       },
       {
         accessorKey: "variantCount",
-        header: "Variants",
+        header: "Sizes",
         meta: { align: "right", hideOnMobile: true },
         cell: ({ getValue }) => <Typography sx={{ fontVariantNumeric: "tabular-nums" }}>{getValue<number>()}</Typography>,
       },
@@ -266,40 +177,29 @@ export default function ProductsClient({
       },
       {
         id: "actions",
-        header: "Actions",
+        header: "",
         meta: { align: "right", width: 110 },
         cell: ({ row }) => {
           const p = row.original;
           return (
             <Box sx={{ display: "inline-flex", gap: 0.5 }}>
-              <Tooltip title="Edit">
-                <IconButton size="small" component={Link} href={`/admin/products/${p.id}`} aria-label={`Edit ${p.name}`}>
-                  <Pencil size={16} />
-                </IconButton>
-              </Tooltip>
-              <Tooltip title="Delete">
-                <span>
-                  <IconButton size="small" aria-label={`Delete ${p.name}`} disabled={busy} onClick={() => setToDelete(p)} sx={{ color: "error.main" }}>
-                    <Trash2 size={16} />
-                  </IconButton>
-                </span>
-              </Tooltip>
+              <IconAction title="Edit" label={`Edit ${p.name}`} href={`/admin/products/${p.id}`} icon={<Pencil size={17} />} />
+              <IconAction title="Delete" label={`Delete ${p.name}`} danger disabled={busy} onClick={() => setToDelete(p)} icon={<Trash2 size={17} />} />
             </Box>
           );
         },
       },
     ],
-    [busy],
+    [busy, run],
   );
 
   const filtered = !!(filter.search || filter.categoryId || filter.status !== "all");
 
   return (
-    <Box sx={{ maxWidth: 1240 }}>
+    <>
       <PageHeader
-        overline="Catalog"
         title="Products"
-        description="Menu items and their portion variants. Prices here are what the POS charges; past orders keep their own prices."
+        description="What the till sells, with its sizes and prices. Past orders keep the prices they were sold at."
         actions={
           total > 0 ? (
             <Button component={Link} href="/admin/products/new" variant="contained" startIcon={<Plus size={18} />}>
@@ -309,31 +209,13 @@ export default function ProductsClient({
         }
       />
 
-      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.5, mb: 2 }}>
-        <TextField
-          size="small"
-          placeholder="Search products"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          sx={{ flex: "1 1 240px", maxWidth: 360, bgcolor: "background.paper" }}
-          slotProps={{
-            htmlInput: { "aria-label": "Search products", maxLength: 80 },
-            input: {
-              startAdornment: (
-                <InputAdornment position="start">
-                  <Search size={16} />
-                </InputAdornment>
-              ),
-            },
-          }}
-        />
+      <FilterBar label="products" loading={navigating}>
+        <SearchField value={search} onChange={setSearch} placeholder="Search products" />
         <TextField
           select
-          size="small"
           label="Category"
           value={filter.categoryId ?? ""}
           onChange={(e) => go({ categoryId: e.target.value === "" ? null : Number(e.target.value) })}
-          sx={{ minWidth: 180, bgcolor: "background.paper" }}
         >
           <MenuItem value="">All categories</MenuItem>
           {categories.map((c) => (
@@ -344,19 +226,16 @@ export default function ProductsClient({
         </TextField>
         <TextField
           select
-          size="small"
           label="Status"
           value={filter.status}
           onChange={(e) => go({ status: e.target.value as Status })}
-          sx={{ minWidth: 160, bgcolor: "background.paper" }}
         >
           <MenuItem value="all">All</MenuItem>
           <MenuItem value="available">Available</MenuItem>
           <MenuItem value="unavailable">Unavailable</MenuItem>
         </TextField>
-      </Box>
+      </FilterBar>
 
-      <Box sx={{ height: 4, mb: 1 }}>{navigating ? <LinearProgress aria-label="Updating list" /> : null}</Box>
 
       <DataTable
         ariaLabel="Products"
@@ -365,23 +244,44 @@ export default function ProductsClient({
         getRowId={(r) => String(r.id)}
         rowSx={(r) => (r.isAvailable ? undefined : { "& td": { color: "text.secondary" }, "& img": { opacity: 0.5 } })}
         emptyState={
-          <EmptyState
-            filtered={filtered}
-            onClear={() => {
-              setSearch("");
-              go({ search: "", categoryId: null, status: "all" });
-            }}
-          />
+          filtered ? (
+            <EmptyState
+              icon={<UtensilsCrossed size={24} />}
+              title="No products match these filters"
+              action={
+                <Button
+                  variant="outlined"
+                  onClick={() => {
+                    setSearch("");
+                    go({ search: "", categoryId: null, status: "all" });
+                  }}
+                >
+                  Clear filters
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              icon={<UtensilsCrossed size={24} />}
+              title="No products yet"
+              hint="Add what you sell, for example Crispy Chicken Wings in 5, 8 and 10 pieces."
+              action={
+                <Button component={Link} href="/admin/products/new" variant="contained" startIcon={<Plus size={18} />}>
+                  Add product
+                </Button>
+              }
+            />
+          )
         }
       />
 
       <ConfirmDialog
         open={toDelete !== null}
-        title="Delete product?"
+        title={`Delete ${toDelete?.name ?? "product"}?`}
         tone="danger"
         confirmLabel="Delete"
         loading={busy}
-        message={`${toDelete?.name ?? "This product"} and its variants will be removed from the menu. Past orders and reports are not affected.`}
+        message="It leaves the menu with all its sizes. Past orders and reports are not affected."
         onClose={() => setToDelete(null)}
         onConfirm={() => {
           const p = toDelete;
@@ -389,19 +289,6 @@ export default function ProductsClient({
           run(() => deleteProductAction({ id: p.id }), `${p.name} deleted`, () => setToDelete(null));
         }}
       />
-
-      <Snackbar
-        open={toast !== null}
-        autoHideDuration={4000}
-        onClose={(_, reason) => reason !== "clickaway" && setToast(null)}
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-      >
-        {toast ? (
-          <Alert severity={toast.severity} variant="filled" onClose={() => setToast(null)} sx={{ width: "100%" }}>
-            {toast.message}
-          </Alert>
-        ) : undefined}
-      </Snackbar>
-    </Box>
+    </>
   );
 }

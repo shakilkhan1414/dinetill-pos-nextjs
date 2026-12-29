@@ -17,17 +17,12 @@ export type ExpenseSummaryMode = (typeof EXPENSE_SUMMARY_MODES)[number];
 export const EXPENSE_NOT_FOUND = "Expense not found";
 export const EXPENSE_DATE_FUTURE = "Expense date cannot be in the future";
 export const EXPENSE_CATEGORY_INVALID = "Choose an active category";
-export const EXPENSE_REGISTER_NEEDS_CASH = "Only cash can be paid from the register";
-export const EXPENSE_SHIFT_CLOSED = "Shift already closed — record a deposit instead";
+export const EXPENSE_REGISTER_NEEDS_CASH = "Only cash can be paid from the till";
+export const EXPENSE_SHIFT_CLOSED = "That day is already closed. Record a deposit instead.";
 export const EXPENSE_LOCKED_CLOSED =
-  "This expense was paid from a shift that is already closed — its amount, date and register payment can't change";
-export const EXPENSE_LOCKED_OTHER = "This expense is on another cashier's open shift. Ask them to close it first.";
-export const EXPENSE_METHOD_LOCKED = "An expense paid from the register must stay cash";
+  "This expense was paid from a day that is already closed, so its amount, date and till payment can't change";
 export const EXPENSE_CATEGORY_NOT_FOUND = "Category not found";
 export const EXPENSE_CATEGORY_NAME_TAKEN = "A category with this name already exists";
-
-/** Largest storable Decimal(12,2) amount. */
-export const EXPENSE_MONEY_MAX = new Decimal("9999999999.99");
 
 const YMD_RE = /^\d{4}-\d{2}-\d{2}$/;
 export const ymd = z
@@ -88,7 +83,6 @@ export type UpdateExpenseInput = z.input<typeof updateExpenseInput>;
 
 /** Form fields shared by the add/edit dialog (no key, no id). */
 export const expenseFormInput = z.object(fields).superRefine(cashOnly);
-export type ExpenseFormInput = z.input<typeof expenseFormInput>;
 
 export const expenseListFilter = z.object({
   search: z

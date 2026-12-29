@@ -32,9 +32,8 @@ export function buildReceipt(data: ReceiptData, fields: ReceiptFields): Line[] {
   const cur = (amount: string) => money(amount, data.shop.currencySymbol);
   const out: Line[] = [];
 
-  if (f.logo) out.push({ kind: "logo" });
-  // The logo carries the name: the big shop-name text is only printed when the logo is off.
-  if (f.shopName && !f.logo && data.shop.name.trim()) out.push(center(data.shop.name.trim(), { bold: true, size: "double" }));
+  if (f.logo && data.shop.logoUrl) out.push({ kind: "logo", src: data.shop.logoUrl });
+  if (f.shopName && data.shop.name.trim()) out.push(center(data.shop.name.trim(), { bold: true, size: "double" }));
   const sub = [
     ...(f.tagline ? paragraphs(data.shop.tagline) : []),
     ...paragraphs(data.shop.header),
@@ -51,8 +50,11 @@ export function buildReceipt(data: ReceiptData, fields: ReceiptFields): Line[] {
   const info: Line[] = [];
   if (f.invoice) info.push(text(`Invoice: ${data.invoiceNo}`));
   if (f.dateTime) info.push(text(`Date: ${formatDhakaDate(data.issuedAt)}`), text(`Time: ${formatDhakaTime(data.issuedAt)}`));
+  if (f.invoice && data.orderType !== "DINE_IN") info.push(text(`Order: ${orderTypeLabel(data.orderType)}`));
   if (f.invoice && data.tableNo) info.push(text(`Table: ${data.tableNo}`));
   if (f.invoice && data.customerName) info.push(text(`Customer: ${data.customerName}`));
+  if (f.invoice && data.customerPhone) info.push(text(`Phone: ${data.customerPhone}`));
+  if (f.invoice && data.deliveryAddress) info.push(text(`Deliver to: ${paragraphs(data.deliveryAddress).join(", ")}`));
   if (f.cashier) info.push(text(`Cashier: ${data.cashierName}`));
   if (info.length) out.push(...info, { kind: "separator" });
 
@@ -68,6 +70,7 @@ export function buildReceipt(data: ReceiptData, fields: ReceiptFields): Line[] {
       } else {
         out.push(row(name, amount));
       }
+      for (const x of it.extras ?? []) out.push(text(`  + ${x}`));
       if (f.discount && it.discount && !isZero(it.discount)) out.push(row("  Item discount", `-${cur(it.discount)}`));
     }
     out.push({ kind: "separator" });
@@ -78,7 +81,13 @@ export function buildReceipt(data: ReceiptData, fields: ReceiptFields): Line[] {
   if (f.discount) totals.push(row("Discount:", cur(data.discount)));
   if (f.tax && !isZero(data.tax)) totals.push(row(`${data.taxLabel ?? "Tax"}:`, cur(data.tax)));
   if (f.grandTotal) {
-    if (data.packaging && !isZero(data.packaging)) totals.push(row("Takeaway service charge:", cur(data.packaging)));
+    for (const [label, amount] of [
+      ["Service charge:", data.serviceCharge],
+      ["Packaging:", data.packaging],
+      ["Delivery:", data.deliveryCharge],
+    ] as const) {
+      if (amount && !isZero(amount)) totals.push(row(label, cur(amount)));
+    }
     if (data.rounding && !isZero(data.rounding)) totals.push(row("Rounding:", cur(data.rounding)));
     totals.push(row("Total:", cur(data.total), true));
   }
@@ -119,9 +128,8 @@ export function buildRefundSlip(data: RefundSlipData, fields: ReceiptFields): Li
   const cur = (amount: string) => money(amount, data.shop.currencySymbol);
   const out: Line[] = [];
 
-  if (f.logo) out.push({ kind: "logo" });
-  // The logo carries the name: the big shop-name text is only printed when the logo is off.
-  if (f.shopName && !f.logo && data.shop.name.trim()) out.push(center(data.shop.name.trim(), { bold: true, size: "double" }));
+  if (f.logo && data.shop.logoUrl) out.push({ kind: "logo", src: data.shop.logoUrl });
+  if (f.shopName && data.shop.name.trim()) out.push(center(data.shop.name.trim(), { bold: true, size: "double" }));
   const sub = [
     ...(f.tagline ? paragraphs(data.shop.tagline) : []),
     ...(f.address ? paragraphs(data.shop.address) : []),
@@ -169,6 +177,8 @@ export function buildKitchenTicket(data: KitchenTicketData): Line[] {
   );
   for (const it of data.items) {
     out.push({ kind: "text", text: `${it.quantity} x ${itemName(it.name, it.variant)}`, bold: true, size: "double" });
+    for (const x of it.extras ?? []) out.push({ kind: "text", text: `  + ${x}`, bold: true });
+    if (it.note) out.push({ kind: "text", text: `  ! ${it.note}`, bold: true });
   }
   out.push({ kind: "separator", char: "=" });
   const notes = paragraphs(data.orderNote);

@@ -68,7 +68,7 @@ export function proxyTrustFromEnv(
 }
 
 /**
- * Client address for LoginAttempt / audit rows and (only with TRUST_PROXY)
+ * Client address for LoginAttempt rows and (only with TRUST_PROXY)
  * the per-IP login block.
  *
  * `next start` fills X-Forwarded-For from the socket only when the request

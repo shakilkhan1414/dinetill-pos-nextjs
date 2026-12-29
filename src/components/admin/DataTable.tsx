@@ -1,23 +1,16 @@
 "use client";
 
 import type { KeyboardEvent, ReactNode } from "react";
-import {
-  flexRender,
-  getCoreRowModel,
-  useReactTable,
-  type ColumnDef,
-  type RowData,
-} from "@tanstack/react-table";
-import Paper from "@mui/material/Paper";
+import { flexRender, getCoreRowModel, useReactTable, type ColumnDef, type RowData } from "@tanstack/react-table";
+import Box from "@mui/material/Box";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
-import TableContainer from "@mui/material/TableContainer";
 import TableFooter from "@mui/material/TableFooter";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import type { SxProps, Theme } from "@mui/material/styles";
-import { brand } from "@/theme/theme";
+import { tabular, ui } from "@/theme/tokens";
 
 declare module "@tanstack/react-table" {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -26,7 +19,9 @@ declare module "@tanstack/react-table" {
     align?: "left" | "right" | "center";
     /** Fixed/min width for the column (CSS value). */
     width?: number | string;
-    /** Hide on narrow screens (below `md`). */
+    /** Card label when the header isn't plain text; "" shows the value without a label. */
+    label?: string;
+    /** Left out of the phone card (the row opens a detail view that has it). */
     hideOnMobile?: boolean;
   }
 }
@@ -49,48 +44,71 @@ export type DataTableProps<T> = {
   footerRow?: Record<string, ReactNode>;
 };
 
-/** Generic read-only table on TanStack Table v8 + MUI. Sorting/paging are left to the caller. */
+/** The table's own width decides, so it also becomes cards in a narrow panel on a wide screen. */
+const CARDS = "@container (max-width: 639.95px)";
+
+/**
+ * Read-only table (TanStack + MUI) that turns into a list of cards when it is
+ * narrow: the first column becomes the card's heading, the others "label: value"
+ * lines. Explicit roles keep it a table for screen readers once CSS changes its
+ * display. Sorting and paging are left to the caller.
+ */
 export default function DataTable<T>({ columns, data, getRowId, emptyState, ariaLabel, rowSx, onRowClick, rowLabel, footerRow }: DataTableProps<T>) {
   // TanStack returns non-memoisable functions; the React Compiler lint knows to skip it.
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({ data, columns, getRowId, getCoreRowModel: getCoreRowModel() });
-  const hide = (h?: boolean) => (h ? { display: { xs: "none", md: "table-cell" } } : {});
+
+  const label = (def: ColumnDef<T>) => def.meta?.label ?? (typeof def.header === "string" ? def.header : "");
+  const cardCell = (first: boolean, hidden?: boolean) => ({
+    [CARDS]: hidden
+      ? { display: "none" }
+      : {
+          display: "flex",
+          flexDirection: "row", // MUI reverses right-aligned cells
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 2,
+          width: "auto",
+          border: 0,
+          p: 0,
+          minHeight: first ? 32 : 28,
+          ...(first
+            ? { fontSize: 15.5, fontWeight: 650, textAlign: "left", mb: 0.5 }
+            : { textAlign: "right", "&:not([data-label=''])::before": { content: "attr(data-label)", color: ui.muted, fontSize: 13.5, fontWeight: 500, textAlign: "left", flexShrink: 0 } }),
+          "&[data-label='']": { justifyContent: first ? "flex-start" : "flex-end" },
+          "&:empty": { display: "none" },
+        },
+  });
+  const empty = data.length === 0 && emptyState;
 
   return (
-    <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: "14px", overflowX: "auto" }}>
-      <Table aria-label={ariaLabel} sx={{ minWidth: 560 }}>
-        <TableHead>
+    <Box
+      role="region"
+      aria-label={ariaLabel}
+      tabIndex={0}
+      sx={{ containerType: "inline-size", overflowX: "auto", borderRadius: "16px", border: `1px solid ${ui.line}`, bgcolor: ui.surface }}
+    >
+      <Table role="table" aria-label={ariaLabel} sx={{ [CARDS]: { display: "block" } }}>
+        <TableHead role="rowgroup" sx={{ [CARDS]: { display: "none" } }}>
           {table.getHeaderGroups().map((hg) => (
-            <TableRow key={hg.id}>
-              {hg.headers.map((h) => {
-                const meta = h.column.columnDef.meta;
-                return (
-                  <TableCell
-                    key={h.id}
-                    align={meta?.align}
-                    sx={{
-                      width: meta?.width,
-                      bgcolor: brand.creamDeep,
-                      color: "text.secondary",
-                      fontWeight: 700,
-                      fontSize: 12,
-                      letterSpacing: "0.08em",
-                      textTransform: "uppercase",
-                      whiteSpace: "nowrap",
-                      ...hide(meta?.hideOnMobile),
-                    }}
-                  >
-                    {h.isPlaceholder ? null : flexRender(h.column.columnDef.header, h.getContext())}
-                  </TableCell>
-                );
-              })}
+            <TableRow key={hg.id} role="row">
+              {hg.headers.map((h) => (
+                <TableCell
+                  key={h.id}
+                  role="columnheader"
+                  align={h.column.columnDef.meta?.align}
+                  sx={{ width: h.column.columnDef.meta?.width, py: 1.25, bgcolor: ui.sunken, color: ui.muted, fontWeight: 600, fontSize: 13, whiteSpace: "nowrap" }}
+                >
+                  {h.isPlaceholder ? null : flexRender(h.column.columnDef.header, h.getContext())}
+                </TableCell>
+              ))}
             </TableRow>
           ))}
         </TableHead>
-        <TableBody>
-          {data.length === 0 && emptyState ? (
-            <TableRow>
-              <TableCell colSpan={table.getAllLeafColumns().length} sx={{ py: 6, textAlign: "center", border: 0 }}>
+        <TableBody role="rowgroup" sx={{ "& > tr:last-child > td": { borderBottom: footerRow ? undefined : 0 }, [CARDS]: { display: "block" } }}>
+          {empty ? (
+            <TableRow role="row" sx={{ [CARDS]: { display: "block" } }}>
+              <TableCell role="cell" colSpan={table.getAllLeafColumns().length} sx={{ textAlign: "center", border: 0, [CARDS]: { display: "block" } }}>
                 {emptyState}
               </TableCell>
             </TableRow>
@@ -98,11 +116,14 @@ export default function DataTable<T>({ columns, data, getRowId, emptyState, aria
             table.getRowModel().rows.map((row) => (
               <TableRow
                 key={row.id}
-                hover
-                sx={[
-                  onRowClick ? { cursor: "pointer", "&:focus-visible": { outline: "2px solid", outlineOffset: -2 } } : {},
-                  ...[rowSx?.(row.original) ?? {}].flat(),
-                ] as SxProps<Theme>}
+                role="row"
+                sx={
+                  [
+                    { "&:hover": { bgcolor: onRowClick ? ui.hover : undefined }, [CARDS]: { display: "block", position: "relative", px: 2, py: 1.5, borderBottom: `1px solid ${ui.line}`, "&:last-child": { borderBottom: 0 } } },
+                    onRowClick ? { cursor: "pointer", "&:focus-visible": { outline: `2px solid ${ui.primary}`, outlineOffset: -2 } } : {},
+                    ...[rowSx?.(row.original) ?? {}].flat(),
+                  ] as SxProps<Theme>
+                }
                 {...(onRowClick
                   ? {
                       tabIndex: 0,
@@ -118,11 +139,17 @@ export default function DataTable<T>({ columns, data, getRowId, emptyState, aria
                     }
                   : {})}
               >
-                {row.getVisibleCells().map((cell) => {
-                  const meta = cell.column.columnDef.meta;
+                {row.getVisibleCells().map((cell, i) => {
+                  const def = cell.column.columnDef;
                   return (
-                    <TableCell key={cell.id} align={meta?.align} sx={hide(meta?.hideOnMobile)}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    <TableCell
+                      key={cell.id}
+                      role="cell"
+                      align={def.meta?.align}
+                      data-label={i === 0 ? "" : label(def as ColumnDef<T>)}
+                      sx={{ fontSize: 14.5, ...(def.meta?.align === "right" ? tabular : {}), ...cardCell(i === 0, def.meta?.hideOnMobile) }}
+                    >
+                      {flexRender(def.cell, cell.getContext())}
                     </TableCell>
                   );
                 })}
@@ -131,17 +158,20 @@ export default function DataTable<T>({ columns, data, getRowId, emptyState, aria
           )}
         </TableBody>
         {footerRow && data.length > 0 ? (
-          <TableFooter>
-            <TableRow sx={{ bgcolor: brand.creamDeep }}>
-              {table.getVisibleLeafColumns().map((col) => {
+          <TableFooter role="rowgroup" sx={{ [CARDS]: { display: "block" } }}>
+            <TableRow role="row" sx={{ bgcolor: ui.sunken, [CARDS]: { display: "block", px: 2, py: 1.5 } }}>
+              {table.getVisibleLeafColumns().map((col, i) => {
                 const meta = col.columnDef.meta;
+                const content = footerRow[col.id] ?? null;
                 return (
                   <TableCell
                     key={col.id}
+                    role="cell"
                     align={meta?.align}
-                    sx={{ fontWeight: 800, color: "text.primary", fontSize: 14, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", ...hide(meta?.hideOnMobile) }}
+                    data-label={i === 0 ? "" : label(col.columnDef as ColumnDef<T>)}
+                    sx={{ fontWeight: 700, color: ui.text, fontSize: 14.5, whiteSpace: "nowrap", border: 0, ...tabular, ...cardCell(i === 0, content === null) }}
                   >
-                    {footerRow[col.id] ?? null}
+                    {content}
                   </TableCell>
                 );
               })}
@@ -149,6 +179,6 @@ export default function DataTable<T>({ columns, data, getRowId, emptyState, aria
           </TableFooter>
         ) : null}
       </Table>
-    </TableContainer>
+    </Box>
   );
 }

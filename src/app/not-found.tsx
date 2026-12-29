@@ -1,28 +1,21 @@
-import LinkButton from "@/components/LinkButton";
-import Box from "@mui/material/Box";
+import type { Metadata } from "next";
 import Typography from "@mui/material/Typography";
-import { AppMark } from "@/components/brand/Logo";
+import LinkButton from "@/components/LinkButton";
+import CenteredCard from "@/components/ui/CenteredCard";
+import { ui } from "@/theme/tokens";
+
+export const metadata: Metadata = { title: "Page not found" };
 
 export default function NotFound() {
   return (
-    <Box component="main" sx={{ minHeight: "100dvh", display: "grid", placeItems: "center", px: 2, textAlign: "center" }}>
-      <Box sx={{ maxWidth: 420 }}>
-        <Box sx={{ display: "flex", justifyContent: "center", mb: 3 }}>
-          <AppMark size={72} />
-        </Box>
-        <Typography variant="overline" sx={{ color: "primary.main" }}>
-          404
-        </Typography>
-        <Typography variant="h4" component="h1" sx={{ fontSize: 28, mb: 1 }}>
-          Nothing under this cover
-        </Typography>
-        <Typography sx={{ color: "text.secondary", mb: 3 }}>
-          This page doesn&apos;t exist yet. Some back-office sections are still being built.
-        </Typography>
-        <LinkButton href="/" variant="contained">
-          Take me back
-        </LinkButton>
-      </Box>
-    </Box>
+    <CenteredCard>
+      <Typography component="h1" sx={{ fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em" }}>
+        This page doesn&apos;t exist
+      </Typography>
+      <Typography sx={{ color: ui.muted, mt: 1, mb: 3 }}>The link may be old, or what it pointed to was deleted.</Typography>
+      <LinkButton href="/" variant="contained">
+        Go to my home page
+      </LinkButton>
+    </CenteredCard>
   );
 }

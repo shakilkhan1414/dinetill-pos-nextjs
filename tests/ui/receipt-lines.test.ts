@@ -2,20 +2,22 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_RECEIPT_FIELDS, toHtml } from "@/lib/receipt";
 import {
   buildReceiptLines,
-  receiptDate,
   receiptText,
-  toReceiptData,
   type ReceiptOrder,
   type ReceiptShop,
 } from "@/components/pos/receipt-lines";
+import { toReceiptPayload } from "@/server/printing/payload";
 
 const shop: ReceiptShop = {
   shopName: "DINETILL",
+  logo: null,
   tagline: "Fresh & Delicious Food",
   receiptHeader: null,
   receiptFooter: "THANK YOU!\nVISIT DINETILL AGAIN",
   address: null,
   phone: null,
+  businessInfo: null,
+  currencySymbol: "৳",
   taxInclusive: false,
 };
 
@@ -54,9 +56,9 @@ const example: ReceiptOrder = {
 /** A two-column row of width w. */
 const r = (l: string, rt: string, w = 32) => l + " ".repeat(w - [...l].length - [...rt].length) + rt;
 
-describe("toReceiptData", () => {
+describe("toReceiptPayload", () => {
   it("maps the owner's example order", () => {
-    expect(toReceiptData(example, shop)).toMatchObject({
+    expect(toReceiptPayload(example, shop)).toMatchObject({
       shop: { name: "DINETILL", tagline: "Fresh & Delicious Food", currencySymbol: "৳" },
       invoiceNo: "DT-20261210-001",
       issuedAt: "2026-12-10T08:05:00.000Z",
@@ -78,12 +80,12 @@ describe("toReceiptData", () => {
 
   it("bill: unpaid → isBill, created time, order cashier, no payments", () => {
     const later = new Date("2026-12-10T09:00:00Z");
-    const d = toReceiptData({ ...example, paymentStatus: "UNPAID", completedAt: later, payments: [] }, shop);
+    const d = toReceiptPayload({ ...example, paymentStatus: "UNPAID", completedAt: later, payments: [] }, shop);
     expect(d).toMatchObject({ isBill: true, issuedAt: at.toISOString(), payments: [], paid: "0.00", change: "0.00" });
   });
 
   it("sums item + order discounts, folds rounding into the discount, labels VAT and the payment cashier", () => {
-    const d = toReceiptData(
+    const d = toReceiptPayload(
       {
         ...example,
         items: [line("Crispy Chicken Wings", "100.00", 2, "180.00", "20.00")],
@@ -133,16 +135,17 @@ describe("buildReceiptLines / receiptText", () => {
   });
 
   it("uses fixed three-letter months (never 'Sept') in Dhaka time", () => {
-    expect(receiptDate(new Date("2026-09-30T19:00:00Z"))).toBe("01-Oct-2026"); // 01:00 in Dhaka
-    expect(receiptDate(new Date("2026-09-05T06:00:00Z"))).toBe("05-Sep-2026");
-    expect(receiptDate(new Date("2026-06-15T06:00:00Z"))).toBe("15-Jun-2026");
+    const dateOn = (iso: string) => receiptText(buildReceiptLines({ ...example, createdAt: new Date(iso), completedAt: new Date(iso) }, shop));
+    expect(dateOn("2026-09-30T19:00:00Z")).toContain("01-Oct-2026"); // 01:00 in Dhaka
+    expect(dateOn("2026-09-05T06:00:00Z")).toContain("05-Sep-2026");
+    expect(dateOn("2026-06-15T06:00:00Z")).toContain("15-Jun-2026");
   });
 });
 
 describe("business info (BIN / licence) from Settings", () => {
   it("is printed on the POS receipt and bill preview", () => {
     const withInfo = { ...shop, businessInfo: "BIN: 123456789\nTrade licence 42" };
-    expect(toReceiptData(example, withInfo).shop.businessInfo).toBe("BIN: 123456789\nTrade licence 42");
+    expect(toReceiptPayload(example, withInfo).shop.businessInfo).toBe("BIN: 123456789\nTrade licence 42");
     const texts = buildReceiptLines(example, withInfo).flatMap((l) => (l.kind === "text" ? [l.text] : []));
     expect(texts).toContain("BIN: 123456789");
     expect(texts).toContain("Trade licence 42");
@@ -156,6 +159,6 @@ describe("business info (BIN / licence) from Settings", () => {
 describe("campaign discount on a receipt line", () => {
   const items = [{ ...line("Crispy Chicken Wings", "150.00", 2, "270.00"), campaignDiscountAmount: "30.00" }];
   it("is shown as the line's discount", () => {
-    expect(toReceiptData({ ...example, items }, shop).items[0].discount).toBe("30.00");
+    expect(toReceiptPayload({ ...example, items }, shop).items[0].discount).toBe("30.00");
   });
 });

@@ -60,7 +60,7 @@ describe("password helpers", () => {
 });
 
 describe("authorizeCredentials", () => {
-  it("accepts admin with all permissions and writes audit", async () => {
+  it("accepts admin with all permissions except selling", async () => {
     const r = await login("admin", "Admin@12345");
     expect(r.ok).toBe(true);
     if (r.ok) {

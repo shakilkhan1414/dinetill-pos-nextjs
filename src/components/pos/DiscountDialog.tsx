@@ -10,15 +10,15 @@ import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
 import InputAdornment from "@mui/material/InputAdornment";
 import TextField from "@mui/material/TextField";
-import ToggleButton from "@mui/material/ToggleButton";
-import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
+import Segmented from "@/components/ui/Segmented";
 import {
   computeTotals,
   discountPercent,
   PricingError,
   type OrderDiscount,
   type PricingLine,
+  type PricingOrderType,
   type PricingSettings,
   type Totals,
 } from "@/server/pos/pricing";
@@ -31,7 +31,7 @@ type Props = {
   open: boolean;
   lines: PricingLine[];
   pricing: PricingSettings;
-  orderType: "DINE_IN" | "TAKEAWAY";
+  orderType: PricingOrderType;
   /** The discount stored on the order (what "unchanged" means). */
   stored: OrderDiscount;
   /** The discount currently chosen in the payment dialog. */
@@ -44,7 +44,7 @@ type Props = {
 
 const TOLERANCE = new Decimal("0.01");
 
-function totalsFor(lines: PricingLine[], d: OrderDiscount, s: PricingSettings, orderType: "DINE_IN" | "TAKEAWAY"): { totals: Totals | null; error: string | null } {
+function totalsFor(lines: PricingLine[], d: OrderDiscount, s: PricingSettings, orderType: PricingOrderType): { totals: Totals | null; error: string | null } {
   try {
     return { totals: computeTotals(lines, d, s, orderType), error: null };
   } catch (e) {
@@ -80,22 +80,22 @@ function Form({ lines, pricing, orderType, stored, current, myLimit, onClose, on
 
   return (
     <Box component="form" onSubmit={submit} noValidate>
-      <DialogTitle sx={{ fontFamily: "var(--font-display), Georgia, serif", fontSize: 24, pb: 0.5 }}>Discount</DialogTitle>
+      <DialogTitle>Discount</DialogTitle>
       <DialogContent>
         <Typography variant="body2" sx={{ color: "text.secondary", mb: 2 }}>
           Your limit: <b>{pctLabel(myLimit)}</b>
         </Typography>
-        <ToggleButtonGroup
-          exclusive
+        <Segmented
           fullWidth
+          ariaLabel="Discount type"
           value={type}
-          onChange={(_, v) => v && setType(v)}
-          aria-label="Discount type"
-          sx={{ mb: 2, "& .MuiToggleButton-root": { minHeight: 44, fontWeight: 700, textTransform: "none" } }}
-        >
-          <ToggleButton value="PERCENT">Percent %</ToggleButton>
-          <ToggleButton value="FIXED">Fixed ৳</ToggleButton>
-        </ToggleButtonGroup>
+          onChange={setType}
+          options={[
+            { value: "PERCENT", label: "Percent" },
+            { value: "FIXED", label: "Amount" },
+          ]}
+          sx={{ mb: 2 }}
+        />
         <TextField
           autoFocus
           fullWidth
@@ -119,16 +119,16 @@ function Form({ lines, pricing, orderType, stored, current, myLimit, onClose, on
           }}
         />
       </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
+      <DialogActions>
         {stored.type !== "NONE" || current.type !== "NONE" ? (
-          <Button onClick={() => onApply({ discount: { type: "NONE", value: "0" } })} sx={{ minHeight: 44, mr: "auto" }} color="inherit">
+          <Button onClick={() => onApply({ discount: { type: "NONE", value: "0" } })} sx={{ mr: "auto" }} color="inherit">
             Remove discount
           </Button>
         ) : null}
-        <Button onClick={onClose} sx={{ minHeight: 44 }}>
+        <Button onClick={onClose}>
           Cancel
         </Button>
-        <Button type="submit" variant="contained" disabled={error !== null || overLimit} sx={{ minHeight: 44, px: 3 }}>
+        <Button type="submit" variant="contained" disabled={error !== null || overLimit}>
           Apply
         </Button>
       </DialogActions>
@@ -139,7 +139,7 @@ function Form({ lines, pricing, orderType, stored, current, myLimit, onClose, on
 /** Final order discount (percent / fixed), up to the user's own limit. */
 export default function DiscountDialog(props: Props) {
   return (
-    <Dialog open={props.open} onClose={props.onClose} maxWidth="xs" fullWidth slotProps={{ paper: { sx: { borderRadius: "20px" } } }}>
+    <Dialog open={props.open} onClose={props.onClose} maxWidth="xs" fullWidth>
       {props.open ? <Form {...props} /> : null}
     </Dialog>
   );

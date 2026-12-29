@@ -3,6 +3,7 @@ import { sampleReceipt, type SampleShop } from "@/app/(admin)/admin/printers/sam
 
 const shop: SampleShop = {
   name: "DineTill",
+  logoUrl: null,
   tagline: null,
   address: null,
   phone: null,

@@ -11,8 +11,8 @@ import { cancelOrder, placeOrder, setOrderStatus } from "@/server/pos/orders";
 import { payOrder, type PayOrderInput } from "@/server/pos/payments";
 import type { PlaceOrderInput } from "@/server/pos/schemas";
 import { openShift } from "@/server/pos/shifts";
+import { canSell } from "../fixtures/actors";
 import { resetTestDb } from "../reset";
-
 /** Far-future Dhaka days so invoice numbers / dashboard days are isolated. */
 const NOW = new Date("2031-04-20T06:00:00Z");
 const PAY_AT = new Date("2031-04-20T08:30:00Z");
@@ -21,9 +21,9 @@ const DASH_DAY = new Date("2031-04-22T06:00:00Z");
 let admin: AuthUser;
 let manager: AuthUser;
 let cashier: AuthUser;
-let wings5: number; // Crispy Chicken Wings 5 pcs (100, recipe)
+let wings5: number; // Crispy Chicken Wings 5 pcs (100)
 let sundae: number; // Chocolate Sundae (120)
-let coke: number; // Coke 250ml (60, no recipe)
+let coke: number; // Coke 250ml (60)
 let cashierSession: number;
 let managerSession: number;
 
@@ -72,12 +72,14 @@ const pay = (orderId: number, extra: Partial<PayOrderInput> = {}): PayOrderInput
 });
 
 async function counts(orderId: number) {
+  const [payments, registerTxns] = await Promise.all([prisma.payment.count({ where: { orderId } }), prisma.cashRegisterTransaction.count({ where: { orderId } })]);
+  return { payments, registerTxns };
 }
 
 beforeAll(async () => {
   await resetTestDb();
-  admin = await user("admin");
-  manager = await user("manager");
+  admin = canSell(await user("admin"));
+  manager = canSell(await user("manager"));
   cashier = await user("cashier");
   wings5 = await variantId("crispy-chicken-wings", "5 pcs");
   sundae = await variantId("chocolate-sundae", "Regular");
@@ -90,8 +92,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  // Restores the seeded state: drops orders, payments, stock movements,
-  // register sessions/transactions and the Inventory/costPrice changes made here.
+  // Restores the seeded state.
   await resetTestDb();
 });
 
@@ -176,7 +177,7 @@ describe("payOrder — cash", () => {
       /more than the amount due/,
       "tenders",
     );
-    expect(await counts(placed.id)).toEqual({ payments: 0, movements: 0, registerTxns: 0, audits: 0 });
+    expect(await counts(placed.id)).toEqual({ payments: 0, registerTxns: 0 });
     const row = await prisma.order.findUniqueOrThrow({ where: { id: placed.id } });
     expect(row.paymentStatus).toBe("UNPAID");
   });
@@ -196,7 +197,7 @@ describe("payOrder — idempotency (RF1)", () => {
       expect(r.order.paymentStatus).toBe("PAID");
       expect(r.changeAmount).toBe("40.00");
     }
-    expect(await counts(placed.id)).toEqual({ payments: 1, movements: 6, registerTxns: 1, audits: 1 });
+    expect(await counts(placed.id)).toEqual({ payments: 1, registerTxns: 1 });
   });
 
   it("concurrent pays with different keys → one wins, the other is 'already paid'", async () => {
@@ -211,7 +212,7 @@ describe("payOrder — idempotency (RF1)", () => {
     expect(bad).toHaveLength(1);
     expect(bad[0].reason).toBeInstanceOf(DomainError);
     expect((bad[0].reason as DomainError).message).toBe("This order is already paid");
-    expect(await counts(placed.id)).toEqual({ payments: 1, movements: 6, registerTxns: 1, audits: 1 });
+    expect(await counts(placed.id)).toEqual({ payments: 1, registerTxns: 1 });
   });
 
   it("refuses a key already used for another order", async () => {
@@ -224,10 +225,11 @@ describe("payOrder — idempotency (RF1)", () => {
   });
 });
 
-describe("payOrder — stock and unit cost", () => {
+describe("payOrder: unit cost", () => {
 
-  it("falls back to costPrice when every recipe ingredient has avgCost 0 (and reads soft-deleted variants)", async () => {
+  it("stores the size's cost price at payment (also of a removed size)", async () => {
     await prisma.productVariant.update({ where: { id: wings5 }, data: { costPrice: "41.25" } });
+    await prisma.productVariant.update({ where: { id: coke }, data: { costPrice: "22.50" } });
     const placed = await placeOrder(prisma, cashier, order260(), NOW);
     // Soft-delete Coke after placing: the cost snapshot must still read its costPrice.
     await prisma.productVariant.update({ where: { id: coke }, data: { deletedAt: new Date() } });
@@ -256,7 +258,7 @@ describe("payOrder — discount limit (RF4)", () => {
     expect(row.paymentStatus).toBe("UNPAID");
     expect(row.orderDiscountType).toBe("NONE");
     expect(row.total.toFixed(2)).toBe("260.00");
-    expect(await counts(placed.id)).toEqual({ payments: 0, movements: 0, registerTxns: 0, audits: 0 });
+    expect(await counts(placed.id)).toEqual({ payments: 0, registerTxns: 0 });
   });
 
   it("a cashier may collect a discount the order's creator was allowed to give", async () => {
@@ -285,10 +287,10 @@ describe("payOrder — discount limit (RF4)", () => {
 });
 
 describe("payOrder — guards", () => {
-  it("RF5: payer without an open shift → 'Open your shift first'", async () => {
+  it("RF5: a payer without an open day is refused", async () => {
     const placed = await placeOrder(prisma, cashier, order260(), NOW);
-    await expectDomainError(payOrder(prisma, admin, pay(placed.id), PAY_AT), "Open your shift first");
-    expect(await counts(placed.id)).toEqual({ payments: 0, movements: 0, registerTxns: 0, audits: 0 });
+    await expectDomainError(payOrder(prisma, admin, pay(placed.id), PAY_AT), "Start your day at the till first");
+    expect(await counts(placed.id)).toEqual({ payments: 0, registerTxns: 0 });
   });
 
   it("paying a cancelled order → DomainError", async () => {
@@ -312,7 +314,7 @@ describe("payOrder — guards", () => {
   });
 });
 
-describe("Phase 2 dashboard contract", () => {
+describe("dashboard", () => {
   it("shows the paid order on its Dhaka day: totalSales = order total, piecesSold = 10", async () => {
     const placed = await placeOrder(prisma, cashier, order260(), DASH_DAY);
     const res = await payOrder(prisma, cashier, pay(placed.id), DASH_DAY);

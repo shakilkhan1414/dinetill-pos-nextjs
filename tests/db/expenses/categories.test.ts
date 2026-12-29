@@ -45,7 +45,7 @@ describe("expense categories", () => {
     expect(await rejection(listExpenseCategories(prisma, cashier))).toBeInstanceOf(ForbiddenError);
   });
 
-  it("creates with an audit entry; allows ingredient names", async () => {
+  it("creates; allows ingredient names", async () => {
     const c = await createExpenseCategory(prisma, admin, { name: "  Internet   bill " });
     expect(c).toMatchObject({ name: "Internet bill", isActive: true, expenseCount: 0 });
     expect((await createExpenseCategory(prisma, admin, { name: "Raw materials" })).name).toBe("Raw materials");

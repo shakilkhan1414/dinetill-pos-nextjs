@@ -1,42 +1,37 @@
 "use client";
 
-import { PAGE_SIZE_OPTIONS } from "@/lib/page-size";
 import { useMemo, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
-import LinearProgress from "@mui/material/LinearProgress";
-import MenuItem from "@mui/material/MenuItem";
-import TablePagination from "@mui/material/TablePagination";
-import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { Wallet } from "lucide-react";
+import { Store, Wallet } from "lucide-react";
 import DataTable from "@/components/admin/DataTable";
 import PageHeader from "@/components/admin/PageHeader";
 import DateRangeFilter from "@/components/dashboard/DateRangeFilter";
 import type { DashboardPreset } from "@/components/dashboard/range";
 import { formatBDT } from "@/lib/money";
 import { type RegisterUrlState, type SessionStatusKey } from "@/server/register/schemas";
-import type { SessionSummary } from "@/server/register/sessions";
-import { brand } from "@/theme/theme";
+import type { RegisterAdminRow, SessionSummary } from "@/server/register/sessions";
+import Pager from "@/components/admin/Pager";
+import Badge from "@/components/ui/Badge";
+import EmptyState from "@/components/ui/EmptyState";
+import Segmented from "@/components/ui/Segmented";
 import { DifferenceText } from "./CloseShiftDialog";
+import TillsDialog from "./TillsDialog";
 
 const dateTime = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dhaka" });
 export const fmtDateTime = (d: Date | string) => dateTime.format(new Date(d));
 const dayFmt = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Dhaka" });
 
 export function SessionStatusChip({ status }: { status: SessionStatusKey }) {
-  return status === "OPEN" ? (
-    <Chip size="small" label="Open" sx={{ bgcolor: "#E7F2E5", color: "#2E6B2A", fontWeight: 700 }} />
-  ) : (
-    <Chip size="small" label="Closed" sx={{ bgcolor: brand.creamDeep, color: brand.muted, fontWeight: 700 }} />
-  );
+  return status === "OPEN" ? <Badge tone="good">Open</Badge> : <Badge>Closed</Badge>;
 }
 
 type Props = {
   rows: SessionSummary[];
+  tills: RegisterAdminRow[];
   total: number;
   state: Pick<RegisterUrlState, "status" | "page" | "pageSize">;
   preset: DashboardPreset;
@@ -46,11 +41,11 @@ type Props = {
 };
 
 /** Daily cash: one row per day the drawer was opened — opening cash, expected, counted and the difference. */
-export default function RegisterClient({ rows, total, state, preset, from, to, label }: Props) {
+export default function RegisterClient({ rows, tills, total, state, preset, from, to, label }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const [navigating, startNav] = useTransition();
-  const [status, setStatus] = useState(state.status);
+  const [tillsOpen, setTillsOpen] = useState(false);
 
   const rangeParams = () => {
     const qs = new URLSearchParams({ preset });
@@ -78,9 +73,9 @@ export default function RegisterClient({ rows, total, state, preset, from, to, l
         header: "Day",
         cell: ({ row }) => (
           <Box>
-            <Typography sx={{ fontWeight: 800, whiteSpace: "nowrap" }}>{dayFmt.format(new Date(row.original.openedAt))}</Typography>
+            <Typography sx={{ fontWeight: 700, whiteSpace: "nowrap" }}>{dayFmt.format(new Date(row.original.openedAt))}</Typography>
             <Typography variant="caption" sx={{ color: "text.secondary", whiteSpace: "nowrap" }}>
-              {row.original.closedAt ? `Closed ${fmtDateTime(row.original.closedAt)}` : "Still open"}
+              {row.original.registerName}, {row.original.userName}
             </Typography>
           </Box>
         ),
@@ -125,54 +120,41 @@ export default function RegisterClient({ rows, total, state, preset, from, to, l
         id: "difference",
         header: "Difference",
         meta: { align: "right" },
-        cell: ({ row }) => (row.original.difference ? <DifferenceText value={row.original.difference} size={14} /> : <Typography variant="body2">—</Typography>),
+        cell: ({ row }) =>
+          row.original.difference ? <DifferenceText value={row.original.difference} size={14} /> : <Typography variant="body2">—</Typography>,
       },
     ],
     [],
   );
 
-  const filtered = !!state.status;
-
   return (
-    <Box sx={{ maxWidth: 1360 }}>
+    <>
       <PageHeader
-        overline="Money"
         title="Daily cash"
-        description="Each day the cashier starts with the opening cash and ends by counting the drawer. Expected cash = opening + cash sales − cash refunds − cash purchases and expenses paid from the drawer + cash in − cash out."
+        description="Every day at the till: the cash it started with, what should be in the drawer, and what was counted."
+        actions={
+          <Button variant="outlined" startIcon={<Store size={18} />} onClick={() => setTillsOpen(true)}>
+            Tills
+          </Button>
+        }
       />
+      <TillsDialog tills={tills} open={tillsOpen} onClose={() => setTillsOpen(false)} />
 
       <Box sx={{ mb: 2 }}>
         <DateRangeFilter preset={preset} from={from} to={to} label={label} keep={state.status ? { status: state.status } : undefined} />
       </Box>
 
-      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.5, mb: 2, position: "relative" }}>
-        <TextField
-          select
-          size="small"
-          label="Status"
-          value={status ?? ""}
-          onChange={(e) => {
-            const v = (e.target.value || null) as SessionStatusKey | null;
-            setStatus(v);
-            go({ status: v });
-          }}
-          sx={{ minWidth: 140, bgcolor: "background.paper" }}
-        >
-          <MenuItem value="">All</MenuItem>
-          <MenuItem value="OPEN">Open</MenuItem>
-          <MenuItem value="CLOSED">Closed</MenuItem>
-        </TextField>
-        {filtered ? (
-          <Button
-            onClick={() => {
-              setStatus(null);
-              go({ status: null });
-            }}
-          >
-            Clear filter
-          </Button>
-        ) : null}
-        {navigating ? <LinearProgress aria-label="Loading" sx={{ position: "absolute", left: 0, right: 0, bottom: -8, height: 2, borderRadius: 1 }} /> : null}
+      <Box sx={{ mb: 2 }}>
+        <Segmented
+          ariaLabel="Show"
+          value={state.status ?? "ALL"}
+          onChange={(v) => go({ status: v === "ALL" ? null : v })}
+          options={[
+            { value: "ALL", label: "All days" },
+            { value: "OPEN", label: "Open" },
+            { value: "CLOSED", label: "Closed" },
+          ]}
+        />
       </Box>
 
       <Box sx={{ opacity: navigating ? 0.6 : 1, transition: "opacity 120ms" }}>
@@ -183,29 +165,10 @@ export default function RegisterClient({ rows, total, state, preset, from, to, l
           getRowId={(r) => String(r.id)}
           onRowClick={(r) => router.push(`/admin/register/${r.id}`)}
           rowLabel={(r) => `Open the day of ${dayFmt.format(new Date(r.openedAt))}`}
-          emptyState={
-            <Box sx={{ display: "grid", justifyItems: "center", gap: 1 }}>
-              <Wallet size={40} color={brand.muted} aria-hidden />
-              <Typography sx={{ fontWeight: 700 }}>No days in this period</Typography>
-              <Typography variant="body2" sx={{ color: "text.secondary" }}>
-                A day appears here once the cashier starts it on the POS.
-              </Typography>
-            </Box>
-          }
+          emptyState={<EmptyState icon={<Wallet size={24} />} title="No days in this period" hint="A day appears here once a cashier starts it at the till." />}
         />
-        {total > 0 ? (
-          <TablePagination
-            component="div"
-            count={total}
-            page={Math.min(state.page - 1, Math.max(0, Math.ceil(total / state.pageSize) - 1))}
-            rowsPerPage={state.pageSize}
-            rowsPerPageOptions={PAGE_SIZE_OPTIONS}
-            onPageChange={(_, p) => go({ page: p + 1 })}
-            onRowsPerPageChange={(e) => go({ pageSize: Number(e.target.value) })}
-            labelRowsPerPage="Per page"
-          />
-        ) : null}
+        <Pager total={total} page={state.page} pageSize={state.pageSize} onPage={(page) => go({ page })} onPageSize={(pageSize) => go({ pageSize })} />
       </Box>
-    </Box>
+    </>
   );
 }

@@ -48,7 +48,7 @@ function table(ws: ExcelJS.Worksheet, headers: readonly string[], rows: Cell[][]
   });
 }
 
-const label = (p: Pick<ProductRow | SlowMoverRow, "productName" | "variantName">) => `${p.productName} — ${p.variantName}`;
+const label = (p: Pick<ProductRow | SlowMoverRow, "productName" | "variantName">) => `${p.productName} (${p.variantName})`;
 
 /** Workbook: Summary (totals, best sellers, slow movers), Products, Categories. */
 export async function toXlsx(report: ItemSalesReport): Promise<Buffer> {
@@ -146,7 +146,7 @@ export async function reportToXlsx(result: ReportResult, meta: ExportMeta): Prom
   });
 
   const about = wb.addWorksheet("About");
-  about.addRow([`DineTill — ${meta.title}`]).font = { bold: true, size: 14 };
+  about.addRow([`DineTill: ${meta.title}`]).font = { bold: true, size: 14 };
   about.addRow(["From", meta.from]);
   about.addRow(["To", meta.to]);
   about.addRow(["Rows", result.rows.length]);

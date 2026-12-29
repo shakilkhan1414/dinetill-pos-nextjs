@@ -9,7 +9,9 @@ import {
   priceChangedNotice,
   serializeCart,
   taka,
+  detailsMissing,
   toCartItems,
+  toDetailsInput,
   toPlaceOrderInput,
   type Cart,
   type CartProduct,
@@ -119,9 +121,40 @@ describe("cart reducer", () => {
   });
 });
 
+describe("add-ons and item notes in the cart", () => {
+  const cheese: CartProduct = { ...wings5, unitPrice: "130.00", modifierIds: [7], modifiers: [{ group: "Extras", name: "Cheese", price: "30.00" }] };
+
+  it("keeps the same size with other add-ons or another note on its own line", () => {
+    let c = add(add(createCart(KEY_A), wings5), cheese);
+    c = add(c, { ...cheese, note: "well done" });
+    c = add(c, { ...cheese, note: " well done " });
+    expect(c.lines.map((l) => [l.unitPrice, l.note, l.quantity])).toEqual([
+      ["100.00", "", 1],
+      ["130.00", "", 1],
+      ["130.00", "well done", 2],
+    ]);
+    expect(toCartItems(c.lines)[2]).toMatchObject({ variantId: 10, quantity: 2, modifierIds: [7], note: "well done" });
+  });
+
+  it("an edited line merges into its twin and keeps its key otherwise", () => {
+    let c = add(add(createCart(KEY_A), wings5), cheese);
+    const [plain, withCheese] = c.lines;
+    c = cartReducer(c, { type: "editLine", key: plain.key, item: { ...wings5, note: "no sauce" }, quantity: 3 });
+    expect(c.lines[0]).toMatchObject({ key: plain.key, note: "no sauce", quantity: 3 });
+    c = cartReducer(c, { type: "editLine", key: plain.key, item: cheese, quantity: 3 });
+    expect(c.lines).toHaveLength(1);
+    expect(c.lines[0]).toMatchObject({ key: withCheese.key, quantity: 4 });
+  });
+
+  it("adds several at once, up to the limit of a line", () => {
+    const c = cartReducer(createCart(KEY_A), { type: "add", item: wings5, quantity: 250 });
+    expect(c.lines[0].quantity).toBe(99);
+  });
+});
+
 describe("cart serialisation", () => {
   it("uses a per-user storage key", () => {
-    expect(cartStorageKey(42)).toBe("mb.cart.42");
+    expect(cartStorageKey(42)).toBe("dinetill.cart.42");
   });
 
   it("a placed / cleared cart is restored empty (reload after clear does not resurrect lines)", () => {
@@ -146,7 +179,7 @@ describe("cart serialisation", () => {
   it("falls back to a fresh cart for missing or corrupt data", () => {
     expect(deserializeCart(null, KEY_B)).toEqual(createCart(KEY_B));
     expect(deserializeCart("{not json", KEY_B)).toEqual(createCart(KEY_B));
-    expect(deserializeCart(JSON.stringify({ v: 1, lines: "nope" }), KEY_B)).toEqual(createCart(KEY_B));
+    expect(deserializeCart(JSON.stringify({ v: 1, lines: [] }), KEY_B)).toEqual(createCart(KEY_B));
     expect(deserializeCart(JSON.stringify({ ...createCart("not-a-uuid") }), KEY_B)).toEqual(createCart(KEY_B));
   });
 });
@@ -158,11 +191,26 @@ describe("cart export and preview", () => {
     expect(toPlaceOrderInput(c)).toEqual({
       idempotencyKey: KEY_A,
       orderType: "TAKEAWAY",
-      tableNo: undefined,
+      tableId: null,
+      customerId: null,
       customerName: "Rafi",
-      note: undefined,
-      items: [{ variantId: 10, quantity: 2, note: undefined, itemDiscount: undefined }],
+      items: [{ variantId: 10, quantity: 2 }],
     });
+  });
+
+  it("sends only what the order type uses", () => {
+    const typed = { ...createCart(KEY_A), tableId: 3, tableNo: "T3", deliveryAddress: "House 4", deliveryCharge: "60", customerPhone: "01711000000" };
+    expect(toDetailsInput({ ...typed, orderType: "DINE_IN" })).toMatchObject({ tableId: 3, tableNo: "T3", deliveryAddress: undefined, deliveryCharge: undefined });
+    expect(toDetailsInput({ ...typed, orderType: "DELIVERY" })).toMatchObject({ tableId: null, tableNo: undefined, deliveryAddress: "House 4", deliveryCharge: "60" });
+    expect(toDetailsInput({ ...typed, orderType: "TAKEAWAY" })).toMatchObject({ tableId: null, deliveryAddress: undefined, customerPhone: "01711000000" });
+  });
+
+  it("asks for a phone and an address before a delivery can go", () => {
+    const d = { ...createCart(KEY_A), orderType: "DELIVERY" as const };
+    expect(detailsMissing(d)).toMatch(/phone/);
+    expect(detailsMissing({ ...d, customerPhone: "017" })).toMatch(/address/);
+    expect(detailsMissing({ ...d, customerPhone: "017", deliveryAddress: "House 4" })).toBeNull();
+    expect(detailsMissing(createCart(KEY_A))).toBeNull();
   });
 
   it("previews totals with the shared pricing engine", () => {
@@ -219,6 +267,7 @@ describe("idempotency key after a failed place attempt", () => {
     ["decrement", (c: Cart) => cartReducer(c, { type: "decrement", key: c.lines[0].key })],
     ["remove", (c: Cart) => cartReducer(c, { type: "remove", key: c.lines[0].key })],
     ["setItemDiscount", (c: Cart) => cartReducer(c, { type: "setItemDiscount", key: c.lines[0].key, amount: "5" })],
+    ["editLine", (c: Cart) => cartReducer(c, { type: "editLine", key: c.lines[0].key, item: fried5, quantity: 2 })],
     ["setMeta", (c: Cart) => cartReducer(c, { type: "setMeta", patch: { tableNo: "9" } })],
   ])("rotates the key when the cart changes after an attempt (%s)", (_name, mutate) => {
     let c = add(createCart(KEY_A), wings5);

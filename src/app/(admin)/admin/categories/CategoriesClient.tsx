@@ -1,75 +1,42 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useCallback, useMemo, useState, useTransition } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { motion, useReducedMotion } from "framer-motion";
 import type { ColumnDef } from "@tanstack/react-table";
 import type { z } from "zod";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
 import CircularProgress from "@mui/material/CircularProgress";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
 import FormControlLabel from "@mui/material/FormControlLabel";
-import IconButton from "@mui/material/IconButton";
-import Snackbar from "@mui/material/Snackbar";
 import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
-import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { ArrowDown, ArrowUp, Eye, EyeOff, Pencil, Plus, Tags, Trash2 } from "lucide-react";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import DataTable from "@/components/admin/DataTable";
 import ImageField, { EMPTY_IMAGE, type ImageValue } from "@/components/admin/ImageField";
 import PageHeader from "@/components/admin/PageHeader";
-import { AppMark } from "@/components/brand/Logo";
 import type { ActionResult } from "@/server/action";
 import type { CategoryRow } from "@/server/catalog/categories";
 import { categoryInput } from "@/server/catalog/schemas";
-import { brand } from "@/theme/theme";
-import {
-  createCategoryAction,
-  deleteCategoryAction,
-  reorderCategoriesAction,
-  toggleCategoryAction,
-  updateCategoryAction,
-} from "./actions";
+import IconAction from "@/components/admin/IconAction";
+import Thumb from "@/components/admin/Thumb";
+import Badge from "@/components/ui/Badge";
+import EmptyState from "@/components/ui/EmptyState";
+import { useToast } from "@/components/ui/Toast";
+import { callAction } from "@/lib/call-action";
+import { createCategoryAction, deleteCategoryAction, reorderCategoriesAction, toggleCategoryAction, updateCategoryAction } from "./actions";
 
 const formSchema = categoryInput.omit({ image: true });
 type FormIn = z.input<typeof formSchema>;
 type FormOut = z.output<typeof formSchema>;
-type Toast = { severity: "success" | "error"; message: string };
-
 const FORM_FIELDS = ["name", "countsPieces", "isActive", "sortOrder"] as const;
-
-function Thumb({ src, name }: { src: string | null; name: string }) {
-  return (
-    <Box
-      sx={{
-        width: 44,
-        height: 44,
-        borderRadius: "12px",
-        overflow: "hidden",
-        bgcolor: brand.creamDeep,
-        display: "grid",
-        placeItems: "center",
-        flexShrink: 0,
-      }}
-    >
-      {src ? (
-        // eslint-disable-next-line @next/next/no-img-element -- served by /media with long cache headers
-        <img src={src} alt={name} width={44} height={44} style={{ objectFit: "cover" }} loading="lazy" />
-      ) : (
-        <Tags size={18} color={brand.muted} aria-hidden />
-      )}
-    </Box>
-  );
-}
 
 function CategoryDialog({
   open,
@@ -115,12 +82,7 @@ function CategoryDialog({
     else if (image.remove) fd.set("removeImage", "true");
 
     startTransition(async () => {
-      let result: ActionResult<CategoryRow>;
-      try {
-        result = editing ? await updateCategoryAction(fd) : await createCategoryAction(fd);
-      } catch {
-        result = { ok: false, error: "Could not reach the server. Please try again." };
-      }
+      const result = await callAction(() => (editing ? updateCategoryAction(fd) : createCategoryAction(fd)));
       if (result.ok) {
         onSaved(result.data, !editing);
         return;
@@ -135,7 +97,7 @@ function CategoryDialog({
   return (
     <Dialog open={open} onClose={pending ? undefined : onClose} maxWidth="sm" fullWidth aria-labelledby="category-dialog-title">
       <Box component="form" noValidate onSubmit={submit}>
-        <DialogTitle id="category-dialog-title" sx={{ fontWeight: 700 }}>
+        <DialogTitle id="category-dialog-title">
           {editing ? "Edit category" : "Add category"}
         </DialogTitle>
         <DialogContent sx={{ display: "grid", gap: 2.5, pt: "8px !important" }}>
@@ -167,7 +129,7 @@ function CategoryDialog({
               render={({ field }) => (
                 <FormControlLabel
                   control={<Switch checked={!!field.value} onChange={(_, v) => field.onChange(v)} disabled={pending} />}
-                  label="Active (shown in POS)"
+                  label="Show on the till"
                 />
               )}
             />
@@ -193,7 +155,7 @@ function CategoryDialog({
             disabled={pending}
           />
         </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2.5 }}>
+        <DialogActions>
           <Button onClick={onClose} disabled={pending} color="inherit">
             Cancel
           </Button>
@@ -211,24 +173,6 @@ function CategoryDialog({
   );
 }
 
-function EmptyState({ onAdd }: { onAdd: () => void }) {
-  const reduce = useReducedMotion();
-  return (
-    <motion.div initial={reduce ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
-      <Box sx={{ display: "grid", justifyItems: "center", gap: 1.5 }}>
-        <AppMark size={64} />
-        <Typography sx={{ fontWeight: 700 }}>No categories yet — add your first one</Typography>
-        <Typography sx={{ color: "text.secondary", maxWidth: 380 }}>
-          Categories group your menu on the POS, e.g. Burgers, Fried Chicken, Pizza and Drinks.
-        </Typography>
-        <Button variant="contained" startIcon={<Plus size={18} />} onClick={onAdd} sx={{ mt: 1 }}>
-          Add category
-        </Button>
-      </Box>
-    </motion.div>
-  );
-}
-
 export default function CategoriesClient({ rows }: { rows: CategoryRow[] }) {
   const [dialog, setDialog] = useState<{ open: boolean; editing: CategoryRow | null; key: number }>({
     open: false,
@@ -236,23 +180,21 @@ export default function CategoriesClient({ rows }: { rows: CategoryRow[] }) {
     key: 0,
   });
   const [toDelete, setToDelete] = useState<CategoryRow | null>(null);
-  const [toast, setToast] = useState<Toast | null>(null);
+  const toast = useToast();
   const [busy, startBusy] = useTransition();
 
   const nextSortOrder = rows.length ? Math.min(9999, Math.max(...rows.map((r) => r.sortOrder)) + 10) : 0;
   const openDialog = (editing: CategoryRow | null) => setDialog((d) => ({ open: true, editing, key: d.key + 1 }));
 
-  const run = <T,>(action: () => Promise<ActionResult<T>>, success: string, after?: () => void) =>
-    startBusy(async () => {
-      let result: ActionResult<T>;
-      try {
-        result = await action();
-      } catch {
-        result = { ok: false, error: "Could not reach the server. Please try again." };
-      }
-      setToast(result.ok ? { severity: "success", message: success } : { severity: "error", message: result.error });
-      after?.();
-    });
+  const run = useCallback(
+    <T,>(action: () => Promise<ActionResult<T>>, success: string, after?: () => void) =>
+      startBusy(async () => {
+        const result = await callAction(action);
+        toast(result.ok ? { severity: "success", message: success } : { severity: "error", message: result.error });
+        after?.();
+      }),
+    [toast],
+  );
 
   const columns = useMemo<ColumnDef<CategoryRow>[]>(() => {
     const move = (index: number, delta: -1 | 1) => {
@@ -263,35 +205,20 @@ export default function CategoriesClient({ rows }: { rows: CategoryRow[] }) {
     };
     return [
       {
-        id: "image",
-        header: "",
-        meta: { width: 64 },
-        cell: ({ row }) => <Thumb src={row.original.image} name={row.original.name} />,
-      },
-      {
         accessorKey: "name",
         header: "Name",
         cell: ({ row }) => (
-          <Box sx={{ minWidth: 0 }}>
-            <Typography sx={{ fontWeight: 700 }}>{row.original.name}</Typography>
-            <Typography variant="caption" sx={{ color: "text.secondary" }}>
-              /{row.original.slug}
-            </Typography>
-          </Box>
+          <Thumb src={row.original.image} name={row.original.name}>
+            <Box sx={{ fontWeight: 650 }}>{row.original.name}</Box>
+          </Thumb>
         ),
       },
       {
         accessorKey: "countsPieces",
-        header: "Type",
+        header: "Counted in",
         meta: { hideOnMobile: true },
         cell: ({ getValue }) =>
-          getValue<boolean>() ? (
-            <Chip size="small" label="Pieces" sx={{ bgcolor: "rgba(232,163,61,0.22)", color: brand.charcoal }} />
-          ) : (
-            <Typography variant="body2" sx={{ color: "text.secondary" }}>
-              —
-            </Typography>
-          ),
+          (getValue<boolean>() ? <Badge tone="accent">Pieces</Badge> : null),
       },
       {
         accessorKey: "productCount",
@@ -303,11 +230,7 @@ export default function CategoriesClient({ rows }: { rows: CategoryRow[] }) {
         accessorKey: "isActive",
         header: "Status",
         cell: ({ getValue }) =>
-          getValue<boolean>() ? (
-            <Chip size="small" label="Active" color="success" variant="outlined" />
-          ) : (
-            <Chip size="small" label="Inactive" variant="outlined" />
-          ),
+          (getValue<boolean>() ? <Badge tone="good">On the menu</Badge> : <Badge>Hidden</Badge>),
       },
       {
         id: "sort",
@@ -315,83 +238,40 @@ export default function CategoriesClient({ rows }: { rows: CategoryRow[] }) {
         meta: { align: "center", width: 120 },
         cell: ({ row }) => (
           <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}>
-            <IconButton
-              size="small"
-              aria-label={`Move ${row.original.name} up`}
-              disabled={busy || row.index === 0}
-              onClick={() => move(row.index, -1)}
-            >
-              <ArrowUp size={16} />
-            </IconButton>
-            <IconButton
-              size="small"
-              aria-label={`Move ${row.original.name} down`}
-              disabled={busy || row.index === rows.length - 1}
-              onClick={() => move(row.index, 1)}
-            >
-              <ArrowDown size={16} />
-            </IconButton>
+            <IconAction title="Move up" label={`Move ${row.original.name} up`} disabled={busy || row.index === 0} onClick={() => move(row.index, -1)} icon={<ArrowUp size={17} />} />
+            <IconAction title="Move down" label={`Move ${row.original.name} down`} disabled={busy || row.index === rows.length - 1} onClick={() => move(row.index, 1)} icon={<ArrowDown size={17} />} />
           </Box>
         ),
       },
       {
         id: "actions",
-        header: "Actions",
+        header: "",
         meta: { align: "right", width: 150 },
         cell: ({ row }) => {
           const c = row.original;
           return (
             <Box sx={{ display: "inline-flex", gap: 0.5 }}>
-              <Tooltip title="Edit">
-                <span>
-                  <IconButton size="small" aria-label={`Edit ${c.name}`} onClick={() => openDialog(c)} disabled={busy}>
-                    <Pencil size={16} />
-                  </IconButton>
-                </span>
-              </Tooltip>
-              <Tooltip title={c.isActive ? "Deactivate" : "Activate"}>
-                <span>
-                  <IconButton
-                    size="small"
-                    aria-label={`${c.isActive ? "Deactivate" : "Activate"} ${c.name}`}
-                    disabled={busy}
-                    onClick={() =>
-                      run(
-                        () => toggleCategoryAction({ id: c.id, active: !c.isActive }),
-                        c.isActive ? `${c.name} deactivated` : `${c.name} activated`,
-                      )
-                    }
-                  >
-                    {c.isActive ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </IconButton>
-                </span>
-              </Tooltip>
-              <Tooltip title="Delete">
-                <span>
-                  <IconButton
-                    size="small"
-                    aria-label={`Delete ${c.name}`}
-                    disabled={busy}
-                    onClick={() => setToDelete(c)}
-                    sx={{ color: "error.main" }}
-                  >
-                    <Trash2 size={16} />
-                  </IconButton>
-                </span>
-              </Tooltip>
+              <IconAction title="Edit" label={`Edit ${c.name}`} disabled={busy} onClick={() => openDialog(c)} icon={<Pencil size={17} />} />
+              <IconAction
+                title={c.isActive ? "Hide from the menu" : "Show on the menu"}
+                label={`${c.isActive ? "Hide" : "Show"} ${c.name}`}
+                disabled={busy}
+                onClick={() => run(() => toggleCategoryAction({ id: c.id, active: !c.isActive }), c.isActive ? `${c.name} is hidden` : `${c.name} is back on the menu`)}
+                icon={c.isActive ? <EyeOff size={17} /> : <Eye size={17} />}
+              />
+              <IconAction title="Delete" label={`Delete ${c.name}`} danger disabled={busy} onClick={() => setToDelete(c)} icon={<Trash2 size={17} />} />
             </Box>
           );
         },
       },
     ];
-  }, [rows, busy]);
+  }, [rows, busy, run]);
 
   return (
-    <Box sx={{ maxWidth: 1080 }}>
+    <>
       <PageHeader
-        overline="Catalog"
         title="Categories"
-        description="Group your menu for the POS. Categories that count pieces feed the pieces sold figures in the reports."
+        description="The groups on the till, in the order they appear there."
         actions={
           rows.length ? (
             <Button variant="contained" startIcon={<Plus size={18} />} onClick={() => openDialog(null)}>
@@ -407,7 +287,18 @@ export default function CategoriesClient({ rows }: { rows: CategoryRow[] }) {
         data={rows}
         getRowId={(r) => String(r.id)}
         rowSx={(r) => (r.isActive ? undefined : { "& td": { color: "text.secondary" }, "& img": { opacity: 0.5 } })}
-        emptyState={<EmptyState onAdd={() => openDialog(null)} />}
+        emptyState={
+          <EmptyState
+            icon={<Tags size={24} />}
+            title="No categories yet"
+            hint="Categories group the menu on the till, for example Burgers, Fried Chicken and Drinks."
+            action={
+              <Button variant="contained" startIcon={<Plus size={18} />} onClick={() => openDialog(null)}>
+                Add category
+              </Button>
+            }
+          />
+        }
       />
 
       {dialog.open ? (
@@ -419,14 +310,14 @@ export default function CategoriesClient({ rows }: { rows: CategoryRow[] }) {
           onClose={() => setDialog((d) => ({ ...d, open: false }))}
           onSaved={(row, created) => {
             setDialog((d) => ({ ...d, open: false }));
-            setToast({ severity: "success", message: created ? `${row.name} added` : `${row.name} saved` });
+            toast({ severity: "success", message: created ? `${row.name} added` : `${row.name} saved` });
           }}
         />
       ) : null}
 
       <ConfirmDialog
         open={toDelete !== null}
-        title="Delete category?"
+        title={`Delete ${toDelete?.name ?? "category"}?`}
         tone="danger"
         confirmLabel="Delete"
         loading={busy}
@@ -442,19 +333,6 @@ export default function CategoriesClient({ rows }: { rows: CategoryRow[] }) {
           run(() => deleteCategoryAction({ id: c.id }), `${c.name} deleted`, () => setToDelete(null));
         }}
       />
-
-      <Snackbar
-        open={toast !== null}
-        autoHideDuration={4000}
-        onClose={(_, reason) => reason !== "clickaway" && setToast(null)}
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-      >
-        {toast ? (
-          <Alert severity={toast.severity} variant="filled" onClose={() => setToast(null)} sx={{ width: "100%" }}>
-            {toast.message}
-          </Alert>
-        ) : undefined}
-      </Snackbar>
-    </Box>
+    </>
   );
 }

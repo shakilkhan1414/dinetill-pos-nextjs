@@ -104,8 +104,9 @@ describe("buildRefundSlip", () => {
     expect(bare.at(-1)).toBe("Reason: Customer changed mind");
   });
 
-  it("shows the logo line unless the toggle is off", () => {
-    expect(buildRefundSlip(slip, DEFAULT_RECEIPT_FIELDS)[0]).toEqual({ kind: "logo" });
-    expect(buildRefundSlip(slip, { ...DEFAULT_RECEIPT_FIELDS, logo: false }).some((l) => l.kind === "logo")).toBe(false);
+  it("shows the shop's logo unless the toggle is off", () => {
+    const withLogo = { ...slip, shop: { ...slip.shop, logoUrl: "/media/shop/a.png" } };
+    expect(buildRefundSlip(withLogo, DEFAULT_RECEIPT_FIELDS)[0]).toEqual({ kind: "logo", src: "/media/shop/a.png" });
+    expect(buildRefundSlip(withLogo, { ...DEFAULT_RECEIPT_FIELDS, logo: false }).some((l) => l.kind === "logo")).toBe(false);
   });
 });

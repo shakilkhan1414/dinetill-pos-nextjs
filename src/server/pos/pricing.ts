@@ -26,10 +26,14 @@ export type PricingSettings = {
   taxRate: string;
   taxInclusive: boolean;
   totalRounding: 0 | 1 | 5;
-  /** Takeaway packaging charge per item (2dp string); "0" / undefined = none. */
+  /** Packaging charge per takeaway or delivery item (2dp string); "0" / undefined = none. */
   takeawayChargePerItem?: string;
+  /** Dine-in service charge in percent of the discounted subtotal; "0" / undefined = none. */
+  serviceChargeRate?: string;
+  /** Delivery fee of this order (2dp string); only applied to delivery orders. */
+  deliveryCharge?: string;
 };
-export type PricingOrderType = "DINE_IN" | "TAKEAWAY";
+export type PricingOrderType = "DINE_IN" | "TAKEAWAY" | "DELIVERY";
 export type OrderDiscount = { type: "NONE" | "PERCENT" | "FIXED"; value: string };
 export type Totals = {
   /** `itemDiscount` is the manual one; the campaign part is separate. */
@@ -41,8 +45,10 @@ export type Totals = {
   subtotal: string;
   orderDiscountAmount: string;
   taxAmount: string;
-  /** Takeaway packaging charge (per item × items); not discounted or taxed. */
+  /** Packaging (per item × items), service charge and delivery fee; not discounted or taxed. */
   packagingCharge: string;
+  serviceCharge: string;
+  deliveryCharge: string;
   roundingAdjustment: string;
   total: string;
 };
@@ -117,14 +123,21 @@ export function computeTotals(
     }
   }
 
-  // Takeaway packaging: rate per item (quantity) × items; added after tax, never discounted or taxed.
+  // Charges are added after tax and never discounted or taxed.
   let packaging = new Decimal(0);
-  if (orderType === "TAKEAWAY") {
-    const perItem = parse(s.takeawayChargePerItem, "Service charge");
+  let service = new Decimal(0);
+  let delivery = new Decimal(0);
+  if (orderType === "DINE_IN") {
+    const rate = parse(s.serviceChargeRate, "Service charge");
+    if (rate.gt(100)) throw new PricingError("Service charge cannot be more than 100");
+    service = roundMoney(base.mul(rate).div(100));
+  } else {
+    // Packaging: rate per item (quantity) × items, for everything that leaves the shop.
     const items = lines.reduce((n, l) => n + l.quantity, 0);
-    packaging = roundMoney(perItem.mul(items));
-    unrounded = unrounded.plus(packaging);
+    packaging = roundMoney(parse(s.takeawayChargePerItem, "Packaging charge").mul(items));
+    if (orderType === "DELIVERY") delivery = roundMoney(parse(s.deliveryCharge, "Delivery charge"));
   }
+  unrounded = unrounded.plus(packaging).plus(service).plus(delivery);
 
   const total = roundToStep(unrounded, s.totalRounding);
   return {
@@ -136,6 +149,8 @@ export function computeTotals(
     orderDiscountAmount: m(orderDiscount),
     taxAmount: m(tax),
     packagingCharge: m(packaging),
+    serviceCharge: m(service),
+    deliveryCharge: m(delivery),
     roundingAdjustment: m(total.minus(unrounded)),
     total: m(total),
   };
@@ -182,7 +197,7 @@ export function settlePayments(
   }
 
   if (cash.gt(0) && remaining.isZero()) {
-    throw new PricingError("No cash needed — the bill is already covered");
+    throw new PricingError("No cash needed, the bill is already covered");
   }
   const cashApplied = Decimal.min(cash, remaining);
   if (cashApplied.gt(0)) {

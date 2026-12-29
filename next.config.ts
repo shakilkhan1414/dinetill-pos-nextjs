@@ -31,14 +31,6 @@ export function createNextConfig(env: ConfigEnv = process.env as ConfigEnv): Nex
         },
       ];
     },
-    turbopack: {
-      rules: {
-        "*.css": {
-          loaders: ["@tailwindcss/turbopack"],
-          as: "*.css",
-        },
-      },
-    },
   };
 }
 

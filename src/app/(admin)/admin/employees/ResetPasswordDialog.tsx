@@ -14,9 +14,9 @@ import IconButton from "@mui/material/IconButton";
 import InputAdornment from "@mui/material/InputAdornment";
 import TextField from "@mui/material/TextField";
 import { Eye, EyeOff } from "lucide-react";
-import type { ActionResult } from "@/server/action";
 import type { EmployeeRow } from "@/server/employees/employees";
 import { validatePassword } from "@/server/employees/passwords";
+import { callAction } from "@/lib/call-action";
 import { resetPasswordAction } from "./actions";
 
 /** Sets a new password for an employee's login; also unlocks it. The value never leaves this dialog except to the action. */
@@ -44,12 +44,7 @@ export default function ResetPasswordDialog({
     if (password !== confirm) return setError({ confirm: "Passwords do not match" });
     setError({});
     startTransition(async () => {
-      let result: ActionResult<EmployeeRow>;
-      try {
-        result = await resetPasswordAction({ id: employee.id, password });
-      } catch {
-        result = { ok: false, error: "Could not reach the server. Please try again." };
-      }
+      const result = await callAction(() => resetPasswordAction({ id: employee.id, password }));
       if (result.ok) {
         setPassword("");
         setConfirm("");
@@ -71,7 +66,7 @@ export default function ResetPasswordDialog({
   return (
     <Dialog open onClose={pending ? undefined : onClose} maxWidth="xs" fullWidth aria-labelledby="reset-pw-title">
       <Box component="form" noValidate onSubmit={submit} autoComplete="off">
-        <DialogTitle id="reset-pw-title" sx={{ fontWeight: 700 }}>
+        <DialogTitle id="reset-pw-title">
           Reset password
         </DialogTitle>
         <DialogContent sx={{ display: "grid", gap: 2, pt: "8px !important" }}>
@@ -103,7 +98,7 @@ export default function ResetPasswordDialog({
             helperText={error.confirm}
           />
         </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2.5 }}>
+        <DialogActions>
           <Button onClick={onClose} disabled={pending} color="inherit">
             Cancel
           </Button>

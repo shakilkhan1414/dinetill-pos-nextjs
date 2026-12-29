@@ -93,7 +93,7 @@ export async function updateCampaign(db: Db, user: AuthUser, id: number, input: 
 export async function playCampaign(db: Db, user: AuthUser, id: number, now = new Date()): Promise<void> {
   assertPermission(user, "campaigns.manage");
   const c = toCampaign(await findOwn(db, user, id));
-  if (now.getTime() >= Date.parse(c.endsAt)) throw new DomainError("This campaign has ended — edit its dates first");
+  if (now.getTime() >= Date.parse(c.endsAt)) throw new DomainError("This campaign has ended. Edit its dates first.");
   if (!canPlay(c, now)) throw new DomainError("This campaign is already running");
   const early = Date.parse(c.startsAt) > now.getTime();
   await db.discountCampaign.update({ where: { id }, data: { stoppedAt: null, ...(early ? { startsAt: now } : {}) } });

@@ -6,16 +6,12 @@ import Alert from "@mui/material/Alert";
 import Autocomplete from "@mui/material/Autocomplete";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
-import IconButton from "@mui/material/IconButton";
 import MenuItem from "@mui/material/MenuItem";
-import TablePagination from "@mui/material/TablePagination";
 import TextField from "@mui/material/TextField";
-import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import dayjs from "dayjs";
 import timezone from "dayjs/plugin/timezone";
@@ -26,8 +22,13 @@ import DataTable from "@/components/admin/DataTable";
 import PageHeader from "@/components/admin/PageHeader";
 import DateField from "@/components/ui/DateField";
 import { DHAKA_TZ } from "@/lib/dates";
-import { PAGE_SIZE_OPTIONS } from "@/lib/page-size";
 import { campaignStatus, canDelete, canEdit, canPlay, canStop, dhakaInstant, type Campaign } from "@/server/campaigns/rules";
+import Pager from "@/components/admin/Pager";
+import IconAction from "@/components/admin/IconAction";
+import Badge from "@/components/ui/Badge";
+import EmptyState from "@/components/ui/EmptyState";
+import { useToast } from "@/components/ui/Toast";
+import { callAction } from "@/lib/call-action";
 import { createCampaignAction, deleteCampaignAction, playCampaignAction, stopCampaignAction, updateCampaignAction } from "./actions";
 
 dayjs.extend(utc);
@@ -37,28 +38,29 @@ type Product = { id: number; name: string };
 
 const when = (iso: string) => dayjs(iso).tz(DHAKA_TZ).format("DD MMM YYYY, h:mm A");
 const offText = (c: Campaign) => (c.type === "PERCENT" ? `${Number(c.value)}% off` : `৳${Number(c.value)} off each`);
-const OFFLINE = "Could not reach the server. Please try again.";
 const dayOf = (iso: string) => dayjs(iso).tz(DHAKA_TZ).format("YYYY-MM-DD");
 const timeOf = (iso: string) => dayjs(iso).tz(DHAKA_TZ).format("HH:mm");
 
 type Pending = { kind: "play" | "stop" | "delete"; campaign: Campaign };
 const CONFIRM = {
-  play: { title: "Start this campaign now?", label: "Start now", text: "runs now at the till.", run: playCampaignAction },
-  stop: { title: "Stop this campaign?", label: "Stop campaign", text: "stops now. You can start it again before its end date.", run: stopCampaignAction },
-  delete: { title: "Delete this campaign?", label: "Delete", text: "is removed for good. Past orders keep their discount.", run: deleteCampaignAction },
+  play: { title: "Start this campaign now?", label: "Start now", text: "runs now at the till.", done: "is running", run: playCampaignAction },
+  stop: {
+    title: "Stop this campaign?",
+    label: "Stop campaign",
+    text: "stops now. You can start it again before its end date.",
+    done: "stopped",
+    run: stopCampaignAction,
+  },
+  delete: {
+    title: "Delete this campaign?",
+    label: "Delete",
+    text: "is removed for good. Past orders keep their discount.",
+    done: "deleted",
+    run: deleteCampaignAction,
+  },
 };
 
-function CampaignDialog({
-  editing,
-  products,
-  onClose,
-  onSaved,
-}: {
-  editing: Campaign | null;
-  products: Product[];
-  onClose: () => void;
-  onSaved: () => void;
-}) {
+function CampaignDialog({ editing, products, onClose, onSaved }: { editing: Campaign | null; products: Product[]; onClose: () => void; onSaved: () => void }) {
   const [pending, startTransition] = useTransition();
   const [name, setName] = useState(editing?.name ?? "");
   const [type, setType] = useState<"PERCENT" | "FIXED">(editing?.type ?? "PERCENT");
@@ -76,23 +78,19 @@ function CampaignDialog({
     setErrors({});
     setFormError(undefined);
     startTransition(async () => {
-      try {
-        const input = {
-          name,
-          type,
-          value,
-          allProducts: scope === "all",
-          productIds: picked.map((p) => p.id),
-          startsAt: dhakaInstant(startDate, startTime),
-          endsAt: dhakaInstant(endDate, endTime),
-        };
-        const result = editing ? await updateCampaignAction(editing.id, input) : await createCampaignAction(input);
-        if (result.ok) return onSaved();
-        setErrors(result.fieldErrors ?? {});
-        setFormError(result.error);
-      } catch {
-        setFormError(OFFLINE);
-      }
+      const input = {
+        name,
+        type,
+        value,
+        allProducts: scope === "all",
+        productIds: picked.map((p) => p.id),
+        startsAt: dhakaInstant(startDate, startTime),
+        endsAt: dhakaInstant(endDate, endTime),
+      };
+      const result = await callAction(() => (editing ? updateCampaignAction(editing.id, input) : createCampaignAction(input)));
+      if (result.ok) return onSaved();
+      setErrors(result.fieldErrors ?? {});
+      setFormError(result.error);
     });
   };
 
@@ -106,9 +104,7 @@ function CampaignDialog({
           submit();
         }}
       >
-        <DialogTitle id="campaign-dialog-title" sx={{ fontWeight: 700 }}>
-          {editing ? "Edit campaign" : "New campaign"}
-        </DialogTitle>
+        <DialogTitle id="campaign-dialog-title">{editing ? "Edit campaign" : "New campaign"}</DialogTitle>
         <DialogContent sx={{ display: "grid", gap: 2, pt: "8px !important" }}>
           {formError ? <Alert severity="error">{formError}</Alert> : null}
           <TextField
@@ -120,7 +116,7 @@ function CampaignDialog({
             helperText={errors.name}
             slotProps={{ htmlInput: { maxLength: 100 } }}
           />
-          <Box sx={{ display: "flex", gap: 2 }}>
+          <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: "1fr 1fr" }}>
             <TextField select label="Discount type" value={type} onChange={(e) => setType(e.target.value as "PERCENT" | "FIXED")} sx={{ flex: 1 }}>
               <MenuItem value="PERCENT">Percent off</MenuItem>
               <MenuItem value="FIXED">Taka off each item</MenuItem>
@@ -165,11 +161,11 @@ function CampaignDialog({
               />
             )}
           />
-          <Box sx={{ display: "flex", gap: 2 }}>
+          <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: "1fr 1fr" }}>
             <DateField label="Start date" value={startDate} onChange={setStartDate} error={!!errors.startsAt} helperText={errors.startsAt} />
             <TextField label="Start time" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
           </Box>
-          <Box sx={{ display: "flex", gap: 2 }}>
+          <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: "1fr 1fr" }}>
             <DateField label="End date" value={endDate} onChange={setEndDate} min={startDate || undefined} error={!!errors.endsAt} helperText={errors.endsAt} />
             <TextField label="End time" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
           </Box>
@@ -177,7 +173,7 @@ function CampaignDialog({
             While a campaign runs, cashiers cannot give their own discount.
           </Typography>
         </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2.5 }}>
+        <DialogActions>
           <Button onClick={onClose} disabled={pending} color="inherit">
             Cancel
           </Button>
@@ -197,7 +193,7 @@ export default function CampaignsClient({ rows, products, now }: { rows: Campaig
   const [asking, setAsking] = useState<Pending | null>(null);
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(25);
-  const [error, setError] = useState<string>();
+  const toast = useToast();
   const [pending, startTransition] = useTransition();
   const at = new Date(now);
   const names = new Map(products.map((p) => [p.id, p.name]));
@@ -206,20 +202,15 @@ export default function CampaignsClient({ rows, products, now }: { rows: Campaig
   const shownPage = Math.min(page, Math.max(0, Math.ceil(rows.length / pageSize) - 1));
   const confirm = ({ kind, campaign }: Pending) =>
     startTransition(async () => {
-      try {
-        const result = await CONFIRM[kind].run(campaign.id);
-        setError(result.ok ? undefined : result.error);
-      } catch {
-        setError(OFFLINE);
-      }
+      const result = await callAction(() => CONFIRM[kind].run(campaign.id));
+      toast(result.ok ? { severity: "success", message: `${campaign.name} ${CONFIRM[kind].done}` } : { severity: "error", message: result.error });
       setAsking(null);
       router.refresh();
     });
 
   return (
-    <Box sx={{ maxWidth: 1080 }}>
+    <>
       <PageHeader
-        overline="Catalog"
         title="Campaigns"
         description="Time-limited discounts that apply automatically at the till."
         actions={
@@ -228,20 +219,21 @@ export default function CampaignsClient({ rows, products, now }: { rows: Campaig
           </Button>
         }
       />
-      {error ? (
-        <Alert severity="error" sx={{ mb: 2 }}>
-          {error}
-        </Alert>
-      ) : null}
       <DataTable<Campaign>
         ariaLabel="Discount campaigns"
         data={rows.slice(shownPage * pageSize, (shownPage + 1) * pageSize)}
         getRowId={(c) => String(c.id)}
         emptyState={
-          <Box sx={{ textAlign: "center", py: 6, color: "text.secondary" }}>
-            <Percent size={28} aria-hidden />
-            <Typography sx={{ fontWeight: 700 }}>No campaigns yet</Typography>
-          </Box>
+          <EmptyState
+            icon={<Percent size={24} />}
+            title="No campaigns yet"
+            hint="Run a discount for a few days or a few hours, on everything or on chosen items."
+            action={
+              <Button variant="contained" startIcon={<Plus size={18} />} onClick={() => setForm({ editing: null })}>
+                New campaign
+              </Button>
+            }
+          />
         }
         columns={[
           { id: "name", header: "Name", cell: ({ row }) => <Typography sx={{ fontWeight: 700 }}>{row.original.name}</Typography> },
@@ -263,7 +255,7 @@ export default function CampaignsClient({ rows, products, now }: { rows: Campaig
             header: "Status",
             cell: ({ row }) => {
               const s = campaignStatus(row.original, at);
-              return <Chip size="small" label={s} color={s === "Running" ? "success" : "default"} />;
+              return <Badge tone={s === "Running" ? "good" : s === "Scheduled" ? "info" : "neutral"}>{s}</Badge>;
             },
           },
           {
@@ -272,42 +264,47 @@ export default function CampaignsClient({ rows, products, now }: { rows: Campaig
             meta: { align: "right" },
             cell: ({ row }) => {
               const c = row.original;
-              const button = (label: string, icon: React.ReactNode, onClick: () => void, enabled = true, color: "default" | "error" | "success" = "default") => (
-                <Tooltip title={label}>
-                  <span>
-                    <IconButton size="small" color={color} aria-label={`${label} ${c.name}`} disabled={!enabled} onClick={onClick}>
-                      {icon}
-                    </IconButton>
-                  </span>
-                </Tooltip>
-              );
               return (
                 <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 0.5 }}>
-                  {button("Start", <Play size={17} />, () => setAsking({ kind: "play", campaign: c }), canPlay(c, at), "success")}
-                  {button("Stop", <Square size={17} />, () => setAsking({ kind: "stop", campaign: c }), canStop(c, at), "error")}
-                  {button("Edit", <Pencil size={17} />, () => setForm({ editing: c }), canEdit(c, at))}
-                  {button("Delete", <Trash2 size={17} />, () => setAsking({ kind: "delete", campaign: c }), canDelete(c, at), "error")}
+                  {canPlay(c, at) ? (
+                    <IconAction
+                      title="Start now"
+                      label={`Start ${c.name}`}
+                      icon={<Play size={17} />}
+                      onClick={() => setAsking({ kind: "play", campaign: c })}
+                    />
+                  ) : null}
+                  {canStop(c, at) ? (
+                    <IconAction title="Stop" label={`Stop ${c.name}`} icon={<Square size={17} />} onClick={() => setAsking({ kind: "stop", campaign: c })} />
+                  ) : null}
+                  {canEdit(c, at) ? (
+                    <IconAction title="Edit" label={`Edit ${c.name}`} icon={<Pencil size={17} />} onClick={() => setForm({ editing: c })} />
+                  ) : null}
+                  {canDelete(c, at) ? (
+                    <IconAction
+                      title="Delete"
+                      label={`Delete ${c.name}`}
+                      danger
+                      icon={<Trash2 size={17} />}
+                      onClick={() => setAsking({ kind: "delete", campaign: c })}
+                    />
+                  ) : null}
                 </Box>
               );
             },
           },
         ]}
       />
-      {rows.length > 0 ? (
-        <TablePagination
-          component="div"
-          count={rows.length}
-          page={shownPage}
-          rowsPerPage={pageSize}
-          rowsPerPageOptions={PAGE_SIZE_OPTIONS}
-          onPageChange={(_, p) => setPage(p)}
-          onRowsPerPageChange={(e) => {
-            setPageSize(Number(e.target.value));
-            setPage(0);
-          }}
-          labelRowsPerPage="Per page"
-        />
-      ) : null}
+      <Pager
+        total={rows.length}
+        page={shownPage + 1}
+        pageSize={pageSize}
+        onPage={(p) => setPage(p - 1)}
+        onPageSize={(n) => {
+          setPageSize(n);
+          setPage(0);
+        }}
+      />
       {form ? (
         <CampaignDialog
           key={form.editing?.id ?? "new"}
@@ -316,6 +313,7 @@ export default function CampaignsClient({ rows, products, now }: { rows: Campaig
           onClose={() => setForm(null)}
           onSaved={() => {
             setForm(null);
+            toast({ severity: "success", message: "Campaign saved" });
             router.refresh();
           }}
         />
@@ -330,6 +328,6 @@ export default function CampaignsClient({ rows, products, now }: { rows: Campaig
         onConfirm={() => asking && confirm(asking)}
         onClose={() => setAsking(null)}
       />
-    </Box>
+    </>
   );
 }

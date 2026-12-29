@@ -5,12 +5,13 @@ import { DomainError } from "@/server/errors";
 import { inTx, type Db } from "@/server/pos/db";
 import { isRetryableTxError } from "@/server/pos/orders";
 import { OPEN_SHIFT_FIRST } from "@/server/pos/schemas";
+import { getOpenShift } from "@/server/pos/shifts";
 import { WITHDRAWAL_TOO_MUCH_VAGUE } from "@/lib/copy";
 import { cashMovementInput, computeExpected, MONEY_MAX, MOVEMENT_TOO_LARGE, type CashMovementInput } from "./schemas";
 
 /**
  * Manual cash movements (deposit = cash in, withdrawal = cash out) on the
- * acting user's own open shift. Idempotent by the client key, which is kept
+ * drawer the acting user works on (see `getOpenShift`). Idempotent by the client key, which is kept
  * on the movement itself (`idempotencyKey`) — a replay returns the first movement. Movements on one session are serialised by an exclusive
  * lock on the session row (the same lock `closeShift` takes).
  */
@@ -26,8 +27,6 @@ export type CashMovementResult = {
   /** Live expected cash after the movement; `null` without `register.manage` (so a cashier cannot probe the drawer). */
   expectedBalance: string | null;
 };
-
-type Row = { id: number; registerId: number; openingBalance: { toString(): string } };
 
 async function findByKey(db: Db, user: AuthUser, key: string): Promise<CashMovementResult | null> {
   const t = await db.cashRegisterTransaction.findFirst({
@@ -47,7 +46,7 @@ async function findByKey(db: Db, user: AuthUser, key: string): Promise<CashMovem
 
 /**
  * Records a deposit or withdrawal (amount > 0, reason ≥ 3 chars) on the
- * user's open shift (`pos.sell` or `register.manage`). Without
+ * user's drawer (see `getOpenShift`; `pos.sell` or `register.manage`). Without
  * `register.manage` a withdrawal may not exceed the current expected cash.
  */
 export async function recordCashMovement(db: Db, user: AuthUser, input: CashMovementInput, now = new Date()): Promise<CashMovementResult> {
@@ -59,12 +58,9 @@ export async function recordCashMovement(db: Db, user: AuthUser, input: CashMove
 
   const run = () =>
     inTx(db, async (tx) => {
-      const [s] = await tx.$queryRaw<Row[]>`
-        SELECT id, registerId, openingBalance FROM \`CashRegisterSession\`
-        WHERE userId = ${user.id} AND branchId = ${user.branchId} AND status = 'OPEN'
-        ORDER BY openedAt DESC, id DESC LIMIT 1 FOR UPDATE`;
+      const s = await getOpenShift(tx, user, { exclusive: true });
       if (!s) throw new DomainError(OPEN_SHIFT_FIRST);
-      const sessionId = Number(s.id);
+      const sessionId = s.id;
       // A concurrent duplicate committed while we waited for the lock.
       const raced = await findByKey(tx, user, data.idempotencyKey);
       if (raced) return raced;

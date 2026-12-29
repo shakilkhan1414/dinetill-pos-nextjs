@@ -2,83 +2,50 @@ import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc";
 import timezone from "dayjs/plugin/timezone";
 import Box from "@mui/material/Box";
-import Chip from "@mui/material/Chip";
-import Table from "@mui/material/Table";
-import TableBody from "@mui/material/TableBody";
-import TableCell from "@mui/material/TableCell";
-import TableHead from "@mui/material/TableHead";
-import TableRow from "@mui/material/TableRow";
-import Typography from "@mui/material/Typography";
+import { ReceiptText } from "lucide-react";
+import LinkButton from "@/components/LinkButton";
+import EmptyState from "@/components/ui/EmptyState";
+import Panel from "@/components/ui/Panel";
 import { DHAKA_TZ } from "@/lib/dates";
 import { formatBDT } from "@/lib/money";
 import type { RecentOrderRow } from "@/server/analytics/types";
-import { tableSx } from "./EmployeeTable";
-import Panel, { EmptyState } from "./Panel";
+import { ui, tabular } from "@/theme/tokens";
 import { paymentLabel } from "./chart-utils";
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
-/** Latest paid orders in the selected range (time shown in Asia/Dhaka). */
-export default function RecentOrders({ rows }: { rows: RecentOrderRow[] }) {
+/** Latest paid orders in the selected range (Dhaka time). `allHref`: the Orders page, for roles that may open it. */
+export default function RecentOrders({ rows, allHref }: { rows: RecentOrderRow[]; allHref?: string }) {
   return (
-    <Panel title="Recent transactions" subtitle="Latest paid orders in this period">
+    <Panel
+      title="Latest sales"
+      action={
+        allHref ? (
+          <LinkButton href={allHref} size="small">
+            All orders
+          </LinkButton>
+        ) : null
+      }
+    >
       {rows.length === 0 ? (
-        <EmptyState title="No sales yet in this period" hint="Completed orders will be listed here." height={180} />
+        <EmptyState compact icon={<ReceiptText size={24} />} title="No sales in this period" />
       ) : (
-        <Box sx={{ overflowX: "auto" }}>
-          <Table size="small" sx={tableSx}>
-            <TableHead>
-              <TableRow>
-                <TableCell>Invoice</TableCell>
-                <TableCell>Time</TableCell>
-                <TableCell>Cashier</TableCell>
-                <TableCell>Paid by</TableCell>
-                <TableCell align="right">Total</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {rows.map((o) => {
-                const t = dayjs(o.completedAt).tz(DHAKA_TZ);
-                return (
-                  <TableRow key={o.id}>
-                    <TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap" }}>{o.invoiceNo}</TableCell>
-                    <TableCell sx={{ whiteSpace: "nowrap" }}>
-                      <Typography variant="body2" component="span">
-                        {t.format("h:mm A")}
-                      </Typography>
-                      <Typography variant="caption" component="span" sx={{ color: "text.secondary", ml: 0.75 }}>
-                        {t.format("D MMM")}
-                      </Typography>
-                    </TableCell>
-                    <TableCell sx={{ whiteSpace: "nowrap" }}>{o.cashierName}</TableCell>
-                    <TableCell>
-                      <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap" }}>
-                        {o.paymentMethods.length === 0 ? (
-                          <Typography variant="body2" sx={{ color: "text.secondary" }}>
-                            —
-                          </Typography>
-                        ) : (
-                          o.paymentMethods.map((m) => (
-                            <Chip
-                              key={m}
-                              size="small"
-                              label={paymentLabel(m)}
-                              variant="outlined"
-                              sx={{ height: 22, fontSize: 12, borderColor: "divider" }}
-                            />
-                          ))
-                        )}
-                      </Box>
-                    </TableCell>
-                    <TableCell align="right" sx={{ fontWeight: 700, whiteSpace: "nowrap" }}>
-                      {formatBDT(o.total)}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
+        <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0 }}>
+          {rows.slice(0, 7).map((o) => (
+            <Box component="li" key={o.id} sx={{ display: "flex", justifyContent: "space-between", gap: 2, py: 1.1, "&:not(:last-of-type)": { borderBottom: `1px solid ${ui.line}` } }}>
+              <Box sx={{ minWidth: 0 }}>
+                <Box sx={{ fontWeight: 600, ...tabular }}>{o.invoiceNo}</Box>
+                <Box sx={{ fontSize: 13.5, color: ui.muted }}>
+                  {dayjs(o.completedAt).tz(DHAKA_TZ).format("D MMM, h:mm A")} by {o.cashierName}
+                </Box>
+              </Box>
+              <Box sx={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                <Box sx={{ fontWeight: 650, ...tabular }}>{formatBDT(o.total)}</Box>
+                <Box sx={{ fontSize: 13.5, color: ui.muted }}>{o.paymentMethods.map(paymentLabel).join(" + ")}</Box>
+              </Box>
+            </Box>
+          ))}
         </Box>
       )}
     </Panel>

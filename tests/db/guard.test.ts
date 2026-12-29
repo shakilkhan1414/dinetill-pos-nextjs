@@ -2,7 +2,6 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { loadAuthUser } from "@/lib/rbac/check";
 import { refreshAuthToken, TOKEN_REFRESH_MS } from "@/lib/auth/token";
-import type { Prisma } from "@/generated/prisma/client";
 
 let cashierId: number;
 let adminId: number;

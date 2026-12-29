@@ -1,8 +1,6 @@
 "use client";
 
-import DateField from "@/components/ui/DateField";
-import { PAGE_SIZE_OPTIONS } from "@/lib/page-size";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Alert from "@mui/material/Alert";
 import Autocomplete from "@mui/material/Autocomplete";
@@ -15,35 +13,29 @@ import DialogTitle from "@mui/material/DialogTitle";
 import IconButton from "@mui/material/IconButton";
 import InputAdornment from "@mui/material/InputAdornment";
 import MenuItem from "@mui/material/MenuItem";
-import Paper from "@mui/material/Paper";
-import Snackbar from "@mui/material/Snackbar";
-import Table from "@mui/material/Table";
-import TableBody from "@mui/material/TableBody";
-import TableCell from "@mui/material/TableCell";
-import TableContainer from "@mui/material/TableContainer";
-import TableHead from "@mui/material/TableHead";
-import TablePagination from "@mui/material/TablePagination";
-import TableRow from "@mui/material/TableRow";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import Decimal from "decimal.js";
-import { Plus, Search, ShoppingBasket, Trash2, X } from "lucide-react";
+import { Plus, ShoppingBasket, Trash2, X } from "lucide-react";
+import type { ColumnDef } from "@tanstack/react-table";
+import DateField from "@/components/ui/DateField";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import PageHeader from "@/components/admin/PageHeader";
 import { paymentLabel } from "@/components/dashboard/chart-utils";
 import { newIdempotencyKey } from "@/components/pos/cart-store";
 import { formatBDT } from "@/lib/money";
 import type { PurchaseList, PurchaseView } from "@/server/purchases/purchases";
-import {
-  createPurchaseInput,
-  lineTotalOf,
-  PURCHASE_MAX_LINES,
-  PURCHASE_PAYMENT_METHODS,
-  PURCHASE_UNITS,
-  purchasesUrlParams,
-  type PurchasesUrlState,
-} from "@/server/purchases/schemas";
-import { brand } from "@/theme/theme";
+import { createPurchaseInput, lineTotalOf, PURCHASE_MAX_LINES, PURCHASE_PAYMENT_METHODS, PURCHASE_UNITS, purchasesUrlParams, type PurchasesUrlState } from "@/server/purchases/schemas";
+import { ui, tabular } from "@/theme/tokens";
+import FilterBar from "@/components/admin/FilterBar";
+import Pager from "@/components/admin/Pager";
+import IconAction from "@/components/admin/IconAction";
+import DataTable from "@/components/admin/DataTable";
+import EmptyState from "@/components/ui/EmptyState";
+import SearchField from "@/components/ui/SearchField";
+import StatTile from "@/components/ui/StatTile";
+import { useToast } from "@/components/ui/Toast";
+import { callAction } from "@/lib/call-action";
 import { createPurchaseAction, deletePurchaseAction } from "./actions";
 
 type Suggestion = { name: string; unit: string; unitPrice: string };
@@ -105,7 +97,7 @@ function PurchaseDialog({
       return;
     }
     start(async () => {
-      const res = await createPurchaseAction(input);
+      const res = await callAction(() => createPurchaseAction(input));
       if (res.ok) onSaved();
       else setError(res.fieldErrors ? Object.values(res.fieldErrors)[0] : res.error);
     });
@@ -113,7 +105,7 @@ function PurchaseDialog({
 
   return (
     <Dialog open onClose={pending ? undefined : onClose} maxWidth="md" fullWidth aria-labelledby="purchase-dialog-title">
-      <DialogTitle id="purchase-dialog-title" sx={{ fontWeight: 700 }}>
+      <DialogTitle id="purchase-dialog-title">
         Add purchase
       </DialogTitle>
       <DialogContent sx={{ display: "grid", gap: 2.5, pt: "8px !important" }}>
@@ -186,12 +178,12 @@ function PurchaseDialog({
 
         <TextField label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} disabled={pending} multiline minRows={2} slotProps={{ htmlInput: { maxLength: 500 } }} />
 
-        <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", p: 2, borderRadius: "14px", bgcolor: brand.cream }}>
+        <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", p: 2, borderRadius: "14px", bgcolor: ui.sunken }}>
           <Typography sx={{ fontWeight: 700 }}>Total</Typography>
-          <Typography sx={{ fontWeight: 800, fontSize: 22, fontVariantNumeric: "tabular-nums" }}>{formatBDT(total)}</Typography>
+          <Typography sx={{ fontWeight: 700, fontSize: 24, fontVariantNumeric: "tabular-nums" }}>{formatBDT(total)}</Typography>
         </Box>
       </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2.5 }}>
+      <DialogActions>
         <Button onClick={onClose} disabled={pending}>
           Cancel
         </Button>
@@ -215,36 +207,79 @@ export default function PurchasesClient({
   today: string;
 }) {
   const router = useRouter();
+  const [navigating, startNav] = useTransition();
   const [adding, setAdding] = useState(false);
   const [toDelete, setToDelete] = useState<PurchaseView | null>(null);
   const [deleting, startDelete] = useTransition();
-  const [toast, setToast] = useState<string | null>(null);
+  const toast = useToast();
   const [search, setSearch] = useState(state.search);
 
   const go = (patch: Partial<PurchasesUrlState>) => {
     const next = { ...state, page: 1, ...patch };
     const qs = new URLSearchParams(purchasesUrlParams(next)).toString();
-    router.replace(qs ? `/admin/purchases?${qs}` : "/admin/purchases");
+    startNav(() => router.replace(qs ? `/admin/purchases?${qs}` : "/admin/purchases", { scroll: false }));
   };
+  // Debounce the search box into the URL.
+  useEffect(() => {
+    if (search.trim() === state.search) return;
+    const t = setTimeout(() => go({ search: search.trim() }), 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `go` closes over the latest filter
+  }, [search]);
 
   const confirmDelete = () => {
     if (!toDelete) return;
     startDelete(async () => {
-      const res = await deletePurchaseAction({ id: toDelete.id });
+      const res = await callAction(() => deletePurchaseAction({ id: toDelete.id }));
       setToDelete(null);
       if (res.ok) {
-        setToast("Purchase deleted");
+        toast({ severity: "success", message: "Purchase deleted" });
         router.refresh();
-      } else setToast(res.error);
+      } else toast({ severity: "error", message: res.error });
     });
   };
 
+  const columns = useMemo<ColumnDef<PurchaseView>[]>(
+    () => [
+      { id: "date", header: "Date", cell: ({ row }) => <Box sx={{ whiteSpace: "nowrap", fontWeight: 650 }}>{fmtDate(row.original.date)}</Box> },
+      {
+        id: "items",
+        header: "Items",
+        meta: { label: "" },
+        cell: ({ row }) => (
+          <Box sx={{ width: "100%", textAlign: "left" }}>
+            {row.original.items.map((i) => (
+              <Box key={i.id} sx={{ ...tabular }}>
+                <Box component="span" sx={{ fontWeight: 600 }}>
+                  {i.name}
+                </Box>{" "}
+                <Box component="span" sx={{ color: ui.muted }}>
+                  {i.quantity} {i.unit} × {formatBDT(i.unitPrice)}
+                </Box>
+              </Box>
+            ))}
+            {row.original.note ? <Box sx={{ mt: 0.25, fontSize: 13.5, color: ui.muted }}>{row.original.note}</Box> : null}
+          </Box>
+        ),
+      },
+      { id: "method", header: "Paid by", cell: ({ row }) => paymentLabel(row.original.paymentMethod) },
+      { id: "by", header: "Added by", meta: { hideOnMobile: true }, cell: ({ row }) => row.original.createdByName },
+      { id: "total", header: "Total", meta: { align: "right" }, cell: ({ row }) => <strong>{formatBDT(row.original.total)}</strong> },
+      {
+        id: "actions",
+        header: "",
+        meta: { align: "right", width: 64 },
+        cell: ({ row }) => <IconAction title="Delete" label={`Delete purchase #${row.original.id}`} danger icon={<Trash2 size={17} />} onClick={() => setToDelete(row.original)} />,
+      },
+    ],
+    [],
+  );
+
   return (
-    <Box sx={{ maxWidth: 1360 }}>
+    <>
       <PageHeader
-        overline="Money out"
         title="Purchases"
-        description="Ingredients you buy for the shop — onion, oil, sauce, chicken and so on. Rent, salary, gas and other running costs go in Expenses."
+        description="Ingredients and supplies you buy. Rent, salary, gas and other running costs go in Expenses."
         actions={
           <Button variant="contained" startIcon={<Plus size={18} />} onClick={() => setAdding(true)}>
             Add purchase
@@ -252,19 +287,10 @@ export default function PurchasesClient({
         }
       />
 
-      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.5, mb: 2, alignItems: "center" }}>
-        <TextField
-          size="small"
-          placeholder="Search item or note"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && go({ search: search.trim() })}
-          onBlur={() => search.trim() !== state.search && go({ search: search.trim() })}
-          sx={{ minWidth: 260, bgcolor: "background.paper" }}
-          slotProps={{ input: { startAdornment: <InputAdornment position="start"><Search size={16} /></InputAdornment> } }}
-        />
-        <DateField size="small" label="From" clearable fullWidth={false} value={state.from ?? ""} onChange={(v) => go({ from: v || null })} max={state.to ?? undefined} sx={{ bgcolor: "background.paper", width: 190 }} />
-        <DateField size="small" label="To" clearable fullWidth={false} value={state.to ?? ""} onChange={(v) => go({ to: v || null })} min={state.from ?? undefined} sx={{ bgcolor: "background.paper", width: 190 }} />
+      <FilterBar label="purchases" loading={navigating}>
+        <SearchField value={search} onChange={setSearch} placeholder="Item or note" />
+        <DateField label="From" clearable value={state.from ?? ""} onChange={(v) => go({ from: v || null })} max={state.to ?? undefined} />
+        <DateField label="To" clearable value={state.to ?? ""} onChange={(v) => go({ to: v || null })} min={state.from ?? undefined} />
         {state.search || state.from || state.to ? (
           <Button
             onClick={() => {
@@ -275,113 +301,44 @@ export default function PurchasesClient({
             Clear filters
           </Button>
         ) : null}
-      </Box>
+      </FilterBar>
 
-      <Box sx={{ display: "grid", gap: 2, mb: 2, gridTemplateColumns: { xs: "1fr", md: "minmax(220px, 1fr) 2fr" } }}>
-        <Paper variant="outlined" sx={{ p: 2.5, borderRadius: "14px" }}>
-          <Typography variant="body2" sx={{ color: "text.secondary" }}>
-            Total spent{state.from || state.to || state.search ? " (matching)" : ""}
-          </Typography>
-          <Typography sx={{ fontWeight: 800, fontSize: 28, fontVariantNumeric: "tabular-nums" }}>{formatBDT(list.totalAmount)}</Typography>
-          <Typography variant="body2" sx={{ color: "text.secondary" }}>
-            {list.total} {list.total === 1 ? "purchase" : "purchases"}
-          </Typography>
-        </Paper>
-        <Paper variant="outlined" sx={{ p: 2.5, borderRadius: "14px" }}>
-          <Typography variant="body2" sx={{ color: "text.secondary", mb: 1 }}>
-            Most spent on
-          </Typography>
+      <Box sx={{ display: "grid", gap: 1.75, mb: 2, gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(220px, 1fr) minmax(0, 2.4fr)" } }}>
+        <StatTile label={state.from || state.to || state.search ? "Spent (matching)" : "Spent in total"} value={formatBDT(list.totalAmount)} caption={`${list.total} ${list.total === 1 ? "purchase" : "purchases"}`} icon={<ShoppingBasket size={16} />} tone="primary" />
+        <Box sx={{ p: { xs: 1.75, sm: 2.25 }, borderRadius: "14px", border: `1px solid ${ui.line}`, bgcolor: ui.surface }}>
+          <Typography sx={{ fontSize: 13.5, fontWeight: 550, color: ui.muted, mb: 1 }}>Most spent on</Typography>
           {list.topItems.length === 0 ? (
-            <Typography variant="body2" sx={{ color: "text.secondary" }}>
-              Nothing yet.
-            </Typography>
+            <Typography sx={{ color: ui.muted }}>Nothing yet.</Typography>
           ) : (
             <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
               {list.topItems.map((t) => (
-                <Box key={`${t.name}|${t.unit}`} sx={{ px: 1.5, py: 0.75, borderRadius: "10px", bgcolor: brand.cream }}>
-                  <Typography sx={{ fontWeight: 700, fontSize: 14 }}>{t.name}</Typography>
-                  <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                <Box key={`${t.name}|${t.unit}`} sx={{ px: 1.5, py: 0.75, borderRadius: "10px", bgcolor: ui.sunken }}>
+                  <Typography sx={{ fontWeight: 650, fontSize: 14 }}>{t.name}</Typography>
+                  <Typography sx={{ fontSize: 13, color: ui.muted, ...tabular }}>
                     {t.quantity} {t.unit} · {formatBDT(t.amount)}
                   </Typography>
                 </Box>
               ))}
             </Box>
           )}
-        </Paper>
+        </Box>
       </Box>
 
-      <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: "14px", overflowX: "auto" }}>
-        <Table size="small" aria-label="Purchases">
-          <TableHead>
-            <TableRow>
-              {["Date", "Items", "Paid by", "Total", "Added by", ""].map((h, i) => (
-                <TableCell
-                  key={i}
-                  align={h === "Total" ? "right" : "left"}
-                  sx={{ bgcolor: brand.creamDeep, color: "text.secondary", fontWeight: 700, fontSize: 12, letterSpacing: "0.08em", textTransform: "uppercase", whiteSpace: "nowrap" }}
-                >
-                  {h}
-                </TableCell>
-              ))}
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {list.rows.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={6} sx={{ py: 6, textAlign: "center", border: 0 }}>
-                  <Box sx={{ display: "grid", justifyItems: "center", gap: 1 }}>
-                    <ShoppingBasket size={40} color={brand.muted} aria-hidden />
-                    <Typography sx={{ fontWeight: 700 }}>No purchases yet</Typography>
-                    <Typography variant="body2" sx={{ color: "text.secondary" }}>
-                      Press “Add purchase” and list what you bought.
-                    </Typography>
-                  </Box>
-                </TableCell>
-              </TableRow>
-            ) : (
-              list.rows.map((p) => (
-                <TableRow key={p.id} hover>
-                  <TableCell sx={{ whiteSpace: "nowrap", verticalAlign: "top" }}>{fmtDate(p.date)}</TableCell>
-                  <TableCell sx={{ minWidth: 320 }}>
-                    {p.items.map((i) => (
-                      <Typography key={i.id} variant="body2" sx={{ fontVariantNumeric: "tabular-nums" }}>
-                        <strong>{i.name}</strong> — {i.quantity} {i.unit} × {formatBDT(i.unitPrice)} = {formatBDT(i.lineTotal)}
-                      </Typography>
-                    ))}
-                    {p.note ? (
-                      <Typography variant="caption" sx={{ color: "text.secondary", fontStyle: "italic" }}>
-                        {p.note}
-                      </Typography>
-                    ) : null}
-                  </TableCell>
-                  <TableCell sx={{ whiteSpace: "nowrap", verticalAlign: "top" }}>{paymentLabel(p.paymentMethod)}</TableCell>
-                  <TableCell align="right" sx={{ fontWeight: 800, whiteSpace: "nowrap", verticalAlign: "top", fontVariantNumeric: "tabular-nums" }}>
-                    {formatBDT(p.total)}
-                  </TableCell>
-                  <TableCell sx={{ whiteSpace: "nowrap", verticalAlign: "top" }}>{p.createdByName}</TableCell>
-                  <TableCell align="right" sx={{ verticalAlign: "top" }}>
-                    <IconButton aria-label={`Delete purchase #${p.id}`} onClick={() => setToDelete(p)} size="small">
-                      <Trash2 size={17} />
-                    </IconButton>
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
-      {list.total > 0 ? (
-        <TablePagination
-          component="div"
-          count={list.total}
-          page={state.page - 1}
-          rowsPerPage={state.pageSize}
-          rowsPerPageOptions={PAGE_SIZE_OPTIONS}
-          onPageChange={(_, p) => go({ page: p + 1 })}
-          onRowsPerPageChange={(e) => go({ pageSize: Number(e.target.value) as PurchasesUrlState["pageSize"] })}
-          labelRowsPerPage="Per page"
-        />
-      ) : null}
+      <DataTable
+        ariaLabel="Purchases"
+        columns={columns}
+        data={list.rows}
+        getRowId={(p) => String(p.id)}
+        rowSx={() => ({ "& td": { verticalAlign: "top" } })}
+        emptyState={
+          <EmptyState
+            icon={<ShoppingBasket size={24} />}
+            title={state.search || state.from || state.to ? "No purchase matches" : "No purchases yet"}
+            hint={state.search || state.from || state.to ? "Try another search or date." : "List what you bought for the kitchen and what it cost."}
+          />
+        }
+      />
+      <Pager total={list.total} page={state.page} pageSize={state.pageSize} onPage={(page) => go({ page })} onPageSize={(n) => go({ pageSize: n as PurchasesUrlState["pageSize"] })} />
 
       {adding ? (
         <PurchaseDialog
@@ -390,7 +347,7 @@ export default function PurchasesClient({
           onClose={() => setAdding(false)}
           onSaved={() => {
             setAdding(false);
-            setToast("Purchase saved");
+            toast({ severity: "success", message: "Purchase saved" });
             router.refresh();
           }}
         />
@@ -405,7 +362,6 @@ export default function PurchasesClient({
         onConfirm={confirmDelete}
         onClose={() => setToDelete(null)}
       />
-      <Snackbar open={toast !== null} autoHideDuration={3500} onClose={() => setToast(null)} message={toast ?? ""} />
-    </Box>
+    </>
   );
 }

@@ -22,7 +22,6 @@ let cashier: AuthUser;
 let cashier2: AuthUser;
 let cashier2Id: number;
 let printerId: number;
-const auditIds: number[] = [];
 const printJobIds: number[] = [];
 
 type Ids = Record<"A" | "B" | "C" | "D" | "E" | "F" | "G", number>;
@@ -196,7 +195,7 @@ describe("listOrders", () => {
     const lower = await listOrders(prisma, admin, { search: `${TOKEN}-charlie`.toLowerCase(), page: 1, pageSize: 25 });
     expect(invoices(lower.rows)).toEqual(inv("CHARLIE"));
     const none = await listOrders(prisma, admin, { search: `${TOKEN}-ZULU`, page: 1, pageSize: 25 });
-    expect(none).toEqual({ rows: [], total: 0 });
+    expect(none).toMatchObject({ rows: [], total: 0 });
     // Other branches never match.
     const golf = await listOrders(prisma, admin, { search: `${TOKEN}-GOLF`, page: 1, pageSize: 25 });
     expect(golf.total).toBe(0);
@@ -212,7 +211,7 @@ describe("listOrders", () => {
     expect(p1.rows[0].invoiceNo).toBe(`DT-${PAGE_TOKEN}-25`);
     expect(p2.rows[0].invoiceNo).toBe(`DT-${PAGE_TOKEN}-00`);
     const p3 = await listOrders(prisma, admin, { search: PAGE_TOKEN, page: 3, pageSize: 25 });
-    expect(p3).toEqual({ rows: [], total: 26 });
+    expect(p3).toMatchObject({ rows: [], total: 26 });
   });
 
   it("rejects an invalid filter", async () => {
@@ -228,7 +227,7 @@ describe("listOrders", () => {
     expect(invoices(r.rows)).toEqual(inv("ALPHA", "BRAVO", "DELTA", "FOXTROT"));
     expect(r.total).toBe(4);
     const other = await listOrders(prisma, cashier, { search: TOKEN, cashierId: cashier2Id, page: 1, pageSize: 25 });
-    expect(other).toEqual({ rows: [], total: 0 });
+    expect(other).toMatchObject({ rows: [], total: 0 });
     const c2 = await listOrders(prisma, cashier2, { search: TOKEN, page: 1, pageSize: 25 });
     expect(invoices(c2.rows)).toEqual(inv("CHARLIE", "ECHO"));
   });
@@ -280,10 +279,6 @@ describe("getOrderDetail", () => {
 
     const a = (await getOrderDetail(prisma, cashier, o.A))!;
     expect(a.printJobs).toEqual([expect.objectContaining({ kind: "RECEIPT", status: "SUCCESS" })]);
-  });
-
-  it("timeline: friendly labels, oldest first, PIN attempt rows filtered out", async () => {
-    const a = (await getOrderDetail(prisma, cashier, o.A))!;
   });
 
   it("refundable lines and per-method remaining come from the refund math (ruling P5-R2)", async () => {

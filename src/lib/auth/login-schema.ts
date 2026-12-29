@@ -8,11 +8,12 @@ export const loginSchema = z.object({
 
 export type LoginInput = z.infer<typeof loginSchema>;
 
-export type LoginError = "invalid" | "locked";
+export type LoginError = "invalid" | "locked" | "unavailable";
 
 export const LOGIN_ERROR_MESSAGES: Record<LoginError, string> = {
   invalid: "Invalid username or password",
   locked: "Too many attempts. Try again in 15 minutes.",
+  unavailable: "Couldn't sign you in just now. Check the connection and try again.",
 };
 
 /** Maps Auth.js's `?error=…&code=…` (no-JS callback redirect) to our message key. */

@@ -1,6 +1,6 @@
 # DineTill
 
-DineTill is a point-of-sale and back-office system for restaurants, cafes and shops: fast selling on the till (dine-in and takeaway, split payments, discounts within each cashier's limit, refunds), receipt and kitchen ticket printing, a menu or product catalog with variants, purchases and expenses, employees, roles and permissions, reports with Excel, CSV and PDF export, and daily backups.
+DineTill is a point-of-sale and back-office system for restaurants, cafes and fast-food shops: a touch-friendly till with tables, takeaway and delivery, a kitchen display, add-ons and item notes, split payments, refunds, stock counts, customers, purchases and expenses, employees and roles, reports with Excel, CSV and PDF export, and daily backups.
 
 It runs on one Windows PC in the shop (the "till PC") with a local MariaDB database (MySQL-compatible). Tablets and other PCs on the shop network can use it in the browser.
 
@@ -15,17 +15,19 @@ It runs on one Windows PC in the shop (the "till PC") with a local MariaDB datab
 
 ## Features
 
-- **Till (`/pos`):** cart, dine-in and takeaway orders, split payments (cash, card, mobile banking), discount limits per cashier, discount campaigns, open orders that stay unpaid until the customer pays, cancel and refund.
+- **Till (`/pos`):** dine-in with a floor plan, takeaway and delivery orders; sizes, add-ons and a note on any item; one-tap charge; split payments (cash, card, mobile banking); discount limits per cashier; campaigns; open orders that stay unpaid until the customer pays.
+- **Kitchen display (`/kitchen`):** new, preparing and ready orders with their age, add-ons and notes, on any screen in the kitchen.
 - **Printing:** receipts, bills, refund slips and kitchen tickets through the browser to any printer installed in Windows, on 58 mm, 80 mm or custom paper.
-- **Back office:** dashboard, orders, menu (categories, products, variants), purchases, expenses, daily cash register with shift close, employees and performance, roles and permissions, shop settings.
-- **Reports:** sales and profit-and-loss reports with Excel, CSV and PDF export.
+- **Back office:** dashboard, orders and refunds, tables, customers, products with sizes and photos, categories, add-ons, stock counts with low-stock warnings, campaigns, daily cash, expenses, purchases, employees and performance, roles, printers and shop settings (tax, service charge, delivery charge, rounding, receipts).
+- **Reports:** sales, products, categories, payment methods, employees, refunds, purchases, expenses, cash and profit and loss, with Excel, CSV and PDF export.
+- **Any device:** phone, tablet and desktop layouts, light and dark mode.
 - **Safety:** server-side permission checks on every action, login lockout, and daily backups with a restore guide.
 
 ## Tech stack
 
 | Part | Stack |
 | --- | --- |
-| App (front end and back end) | Next.js 16 (App Router), React 19, TypeScript, MUI + Tailwind |
+| App (front end and back end) | Next.js 16 (App Router), React 19, TypeScript, MUI, Recharts |
 | Auth | Auth.js v5 (credentials, signed session cookie) |
 | Data | Prisma 7 on MySQL / MariaDB |
 | Tests | Vitest (unit and database integration) |
@@ -36,12 +38,11 @@ It runs on one Windows PC in the shop (the "till PC") with a local MariaDB datab
 | I want to ... | Read |
 | --- | --- |
 | Install on the shop PC (step by step) | [docs/INSTALLATION.md](docs/INSTALLATION.md) |
-| Know the daily, weekly and monthly routine; close shifts; month-end reports; reset a password | [docs/OPERATIONS.md](docs/OPERATIONS.md) |
+| Know the daily, weekly and monthly routine; close the day; month-end reports; reset a password | [docs/OPERATIONS.md](docs/OPERATIONS.md) |
 | Fix a problem (app does not open, printer down, backup failed) | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) |
 | Secure the database, update, roll back, restore a backup, monitor (technician) | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
 | Back up and restore by hand | [scripts/backup/restore.md](scripts/backup/restore.md) |
 | Understand the code: layers, data rules, locking, printing, how to add things | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
-| See measured speed on a year of data, indexes and MariaDB tuning | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) |
 
 **Owners: start with [docs/INSTALLATION.md](docs/INSTALLATION.md).** The rest of this page is for developers.
 
@@ -53,7 +54,7 @@ It runs on one Windows PC in the shop (the "till PC") with a local MariaDB datab
 | `src/components` | React components shared by the pages |
 | `src/server` | Server-only business logic: orders, payments, reports, settings |
 | `src/lib` | Shared helpers: database client, sign-in, permissions, money, dates, receipts, printing |
-| `src/theme`, `src/types` | MUI theme and type declarations |
+| `src/theme`, `src/types` | Design tokens, MUI theme and type declarations |
 | `prisma` | Database schema, migrations and seeds |
 | `public` | Logo and other static files |
 | `tests` | Vitest unit and database tests |
@@ -129,6 +130,7 @@ Created by `npm run db:seed` only (never by the production seed). The demo passw
 | `admin` | Super Admin | `/admin` |
 | `manager` | Manager | `/admin` |
 | `cashier` | Cashier | `/pos` |
+| `kitchen` | Kitchen | `/kitchen` |
 
 ### 6. Tests and checks
 
@@ -146,11 +148,15 @@ The DB integration tests apply migrations to `DATABASE_URL_TEST` (`prisma migrat
 | Route | Permission | What |
 | --- | --- | --- |
 | `/login`, `/change-password` | - | Sign in; change your own password (forced for temporary passwords) |
-| `/pos` | `pos.sell` | Selling screen: orders, payments, printing |
+| `/pos` | `pos.sell` | Till: orders, tables, payments, printing |
+| `/kitchen` | `kitchen.view` | Kitchen display |
 | `/admin` | `dashboard.view` (needed for every `/admin` page) | Dashboard |
-| `/admin/orders` | `orders.view_own` / `orders.view_all` | Orders, receipts, refunds (`orders.refund`) |
-| `/admin/products`, `/admin/categories` | `products.manage`, `categories.manage` | Menu, variants, prices |
-| `/admin/expenses` | `expenses.manage` | Expenses and categories |
+| `/admin/orders` | `orders.view_all` | Orders, receipts, refunds (`orders.refund`) |
+| `/admin/tables`, `/admin/customers` | `tables.manage`, `customers.manage` | Floor plan; customers and their orders |
+| `/admin/products`, `/admin/categories`, `/admin/addons` | `products.manage`, `categories.manage` | Menu, sizes, prices, add-ons |
+| `/admin/stock`, `/admin/campaigns` | `stock.manage`, `campaigns.manage` | Stock counts and movements; discount campaigns |
+| `/admin/register` | `register.manage` | Daily cash and tills |
+| `/admin/expenses`, `/admin/purchases` | `expenses.manage`, `purchases.manage` | Money out |
 | `/admin/employees` | `employees.manage` | Employees, accounts, performance |
 | `/admin/reports` | `reports.sales` (profit & loss: `reports.financial`) | Reports with Excel/CSV/PDF export |
 | `/admin/printers`, `/admin/settings` | `printers.manage`, `settings.manage` | Printers and receipt layout; shop settings, tax, receipts, security, backup |

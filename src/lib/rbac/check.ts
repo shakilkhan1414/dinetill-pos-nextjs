@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db";
 import type { PrismaClient } from "@/generated/prisma/client";
 import type { AuthUser } from "@/lib/auth/login";
-import type { PermissionKey } from "./permissions";
+import { FLOOR_ROLES, type PermissionKey } from "./permissions";
 
 /**
  * Session-independent RBAC helpers (no Auth.js import, so they are unit
@@ -36,8 +36,8 @@ export class PasswordChangeRequiredError extends ForbiddenError {
   }
 }
 
-/** Cashiers cannot change their own password: only an admin resets it (Employees → Reset password). */
-export const canChangeOwnPassword = (role: string): boolean => role !== "CASHIER";
+/** Cashiers and kitchen staff (shared devices) cannot change their own password: only an admin resets it (Employees → Reset password). */
+export const canChangeOwnPassword = (role: string): boolean => !FLOOR_ROLES.includes(role);
 
 /** True when `user`'s role holds `p` (pure role check; assertPermission also enforces mustChangePassword). */
 export function hasPermission(user: AuthUser, p: PermissionKey): boolean {

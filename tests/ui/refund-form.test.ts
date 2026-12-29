@@ -67,7 +67,7 @@ describe("refund form helper", () => {
     const s = { ...setQuantity(order, initialRefundForm(order), 2, 1), method: "BKASH" as const };
     const p = refundPreview(order, s)!;
     expect(p.total).toBe("96.43");
-    expect(p.error).toBe("BKASH can refund at most ৳70.00 on this order — choose another method");
+    expect(p.error).toBe("bKash can refund at most ৳70.00 on this order. Choose another method.");
   });
 
   it("method options: only the order's methods with money left (any paid method for a ৳0 refund)", () => {
@@ -114,7 +114,7 @@ describe("refund form helper", () => {
     const ok = { ...setQuantity(order, initialRefundForm(order), 1, 1), reason: "Cold food" };
     expect(refundFormErrors(order, ok)).toEqual({});
     expect(refundFormErrors(order, { ...ok, method: "BKASH", quantities: { 1: 3, 2: 0 } })).toEqual({
-      method: "BKASH can refund at most ৳70.00 on this order — choose another method",
+      method: "bKash can refund at most ৳70.00 on this order. Choose another method.",
     });
   });
 

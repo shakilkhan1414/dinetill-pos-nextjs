@@ -24,7 +24,7 @@ const REPORTS: [string, string][] = [
   ["yearly-sales", "Yearly sales"],
   ["product-sales", "Product sales"],
   ["category-sales", "Category sales"],
-  ["item-pieces", "Item Sales Report"],
+  ["item-pieces", "Item sales"],
   ["payment-methods", "Payment methods"],
   ["employee-sales", "Employee sales"],
   ["refunds-cancellations", "Refunds & cancellations"],

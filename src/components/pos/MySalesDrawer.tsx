@@ -6,12 +6,9 @@ import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import ButtonBase from "@mui/material/ButtonBase";
 import Drawer from "@mui/material/Drawer";
-import IconButton from "@mui/material/IconButton";
-import InputAdornment from "@mui/material/InputAdornment";
 import Skeleton from "@mui/material/Skeleton";
-import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { ArrowLeft, Printer, ReceiptText, RotateCcw, Search, X } from "lucide-react";
+import { Printer, ReceiptText, RotateCcw } from "lucide-react";
 import { listOrdersAction } from "@/app/(admin)/admin/orders/actions";
 import {
   DetailSkeleton,
@@ -23,9 +20,12 @@ import {
   usePrintActions,
 } from "@/app/(admin)/admin/orders/OrderDetailDrawer";
 import { paymentLabel } from "@/components/dashboard/chart-utils";
+import DrawerHeader from "@/components/ui/DrawerHeader";
+import EmptyState from "@/components/ui/EmptyState";
+import SearchField from "@/components/ui/SearchField";
 import { formatBDT } from "@/lib/money";
 import type { OrderListRow, OrderListTotals } from "@/server/orders/queries";
-import { brand } from "@/theme/theme";
+import { tabular, ui } from "@/theme/tokens";
 import type { Printing } from "./use-printing";
 
 /** Today's Dhaka date as YYYY-MM-DD. */
@@ -89,34 +89,17 @@ export default function MySalesDrawer({ open, onClose, printing }: { open: boole
       anchor="right"
       open={open}
       onClose={close}
-      slotProps={{ paper: { sx: { width: { xs: "100%", sm: 480 }, bgcolor: brand.cream, display: "flex", flexDirection: "column" } } }}
+      slotProps={{ paper: { sx: { width: { xs: "100%", sm: 460 }, display: "flex", flexDirection: "column" } } }}
     >
       {selected !== null ? (
         <SaleDetail id={selected} printing={printing} onBack={() => setSelected(null)} onClose={close} />
       ) : (
         <>
-          <Header title="My sales" subtitle="Paid today · newest first" onClose={close} />
-          <Box sx={{ px: 2.5, pt: 2, pb: 1 }}>
-            <TextField
-              fullWidth
-              size="small"
-              placeholder="Search invoice"
-              value={search}
-              onChange={(e) => setSearch(e.target.value.slice(0, 60))}
-              sx={{ bgcolor: "#FFFFFF" }}
-              slotProps={{
-                htmlInput: { "aria-label": "Search my sales by invoice", maxLength: 60 },
-                input: {
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <Search size={16} />
-                    </InputAdornment>
-                  ),
-                },
-              }}
-            />
+          <DrawerHeader title="My sales" subtitle="Paid today, newest first" onClose={close} />
+          <Box sx={{ px: { xs: 2, sm: 2.5 }, pt: 2, pb: 1.25 }}>
+            <SearchField value={search} onChange={(v) => setSearch(v.slice(0, 60))} placeholder="Search invoice" sx={{ width: { xs: "100%", sm: "100%" } }} />
           </Box>
-          <Box sx={{ flex: 1, overflowY: "auto", px: 2.5, pb: 2 }}>
+          <Box sx={{ flex: 1, overflowY: "auto", px: { xs: 2, sm: 2.5 }, pb: 2 }}>
             {list.error ? (
               <Alert
                 severity="error"
@@ -135,13 +118,11 @@ export default function MySalesDrawer({ open, onClose, printing }: { open: boole
                 ))}
               </Box>
             ) : list.rows.length === 0 ? (
-              <Box sx={{ display: "grid", justifyItems: "center", gap: 1, py: 6, textAlign: "center" }}>
-                <ReceiptText size={40} color={brand.muted} aria-hidden />
-                <Typography sx={{ fontWeight: 700 }}>{search.trim() ? "No sale matches that invoice" : "No sales yet today"}</Typography>
-                <Typography variant="body2" sx={{ color: "text.secondary" }}>
-                  {search.trim() ? "Check the number and try again." : "Orders you take payment for show up here."}
-                </Typography>
-              </Box>
+              <EmptyState
+                icon={<ReceiptText size={24} />}
+                title={search.trim() ? "No sale matches that invoice" : "No sales yet today"}
+                hint={search.trim() ? "Check the number and try again." : "Orders you take payment for show up here."}
+              />
             ) : (
               <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0, display: "grid", gap: 1 }}>
                 {list.rows.map((r) => (
@@ -154,23 +135,23 @@ export default function MySalesDrawer({ open, onClose, printing }: { open: boole
                         textAlign: "left",
                         p: 1.5,
                         borderRadius: "14px",
-                        bgcolor: "#FFFFFF",
-                        border: 1,
-                        borderColor: "divider",
+                        bgcolor: ui.surface,
+                        border: `1px solid ${ui.line}`,
                         display: "flex",
                         gap: 1.5,
                         alignItems: "center",
-                        "&:hover": { borderColor: brand.saffron },
+                        "&:hover": { borderColor: ui.primary },
+                        "&:focus-visible": { outline: `2px solid ${ui.primary}`, outlineOffset: 2 },
                       }}
                     >
                       <Box sx={{ flex: 1, minWidth: 0 }}>
-                        <Typography sx={{ fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{r.invoiceNo}</Typography>
-                        <Typography variant="body2" sx={{ color: "text.secondary" }} noWrap>
+                        <Typography component="span" sx={{ display: "block", fontWeight: 650, ...tabular }}>{r.invoiceNo}</Typography>
+                        <Typography component="span" sx={{ display: "block", fontSize: 13.5, color: ui.muted }} noWrap>
                           {fmtTime(r.completedAt ?? r.createdAt)} · {orderPlace(r)} · {r.methods.map(paymentLabel).join(" + ")}
                         </Typography>
                       </Box>
                       <Box sx={{ textAlign: "right" }}>
-                        <Typography sx={{ fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{formatBDT(r.total)}</Typography>
+                        <Typography component="span" sx={{ display: "block", fontWeight: 700, ...tabular }}>{formatBDT(r.total)}</Typography>
                         {r.paymentStatus !== "PAID" ? <OrderChip value={r.paymentStatus} kind="payment" /> : null}
                       </Box>
                     </ButtonBase>
@@ -179,13 +160,13 @@ export default function MySalesDrawer({ open, onClose, printing }: { open: boole
               </Box>
             )}
             {list.rows.length > 0 && list.rows.length < list.total ? (
-              <Button fullWidth disabled={list.loading} onClick={() => void load(search, Math.floor(list.rows.length / PAGE_SIZE) + 1)} sx={{ mt: 1.5, minHeight: 44 }}>
+              <Button fullWidth disabled={list.loading} onClick={() => void load(search, Math.floor(list.rows.length / PAGE_SIZE) + 1)} sx={{ mt: 1.5 }}>
                 {list.loading ? "Loading…" : `Show more (${list.total - list.rows.length})`}
               </Button>
             ) : null}
           </Box>
           {list.totals ? (
-            <Box sx={{ px: 2.5, py: 1.5, bgcolor: "#FFFFFF", borderTop: 1, borderColor: "divider" }}>
+            <Box sx={{ px: 2.5, py: 1.75, borderTop: `1px solid ${ui.line}` }}>
               <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 2 }}>
                 <Typography sx={{ fontWeight: 700 }}>
                   Total sales
@@ -193,7 +174,7 @@ export default function MySalesDrawer({ open, onClose, printing }: { open: boole
                     {list.totals.orders} {list.totals.orders === 1 ? "order" : "orders"}
                   </Typography>
                 </Typography>
-                <Typography sx={{ fontWeight: 800, fontSize: 22, fontVariantNumeric: "tabular-nums" }}>{formatBDT(list.totals.total)}</Typography>
+                <Typography sx={{ fontWeight: 750, fontSize: 21, letterSpacing: "-0.02em", ...tabular }}>{formatBDT(list.totals.total)}</Typography>
               </Box>
               {Number(list.totals.refunded) > 0 ? (
                 <Typography variant="body2" sx={{ color: "text.secondary", textAlign: "right" }}>
@@ -208,52 +189,14 @@ export default function MySalesDrawer({ open, onClose, printing }: { open: boole
   );
 }
 
-function Header({ title, subtitle, onClose, onBack }: { title: string; subtitle?: string; onClose: () => void; onBack?: () => void }) {
-  return (
-    <Box
-      sx={{
-        px: 2.5,
-        py: 2,
-        display: "flex",
-        alignItems: "center",
-        gap: 1,
-        bgcolor: brand.charcoal,
-        color: brand.cream,
-        backgroundImage: "radial-gradient(20rem 8rem at 0% 0%, rgba(178,58,40,0.55), transparent 70%)",
-      }}
-    >
-      {onBack ? (
-        <IconButton onClick={onBack} aria-label="Back to my sales" sx={{ color: brand.cream }}>
-          <ArrowLeft size={22} />
-        </IconButton>
-      ) : (
-        <ReceiptText size={22} color={brand.saffron} aria-hidden />
-      )}
-      <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Typography component="h2" sx={{ fontFamily: "var(--font-display), Georgia, serif", fontSize: 22, lineHeight: 1.2 }} noWrap>
-          {title}
-        </Typography>
-        {subtitle ? (
-          <Typography variant="caption" sx={{ color: "rgba(251,246,238,0.7)" }}>
-            {subtitle}
-          </Typography>
-        ) : null}
-      </Box>
-      <IconButton onClick={onClose} aria-label="Close my sales" sx={{ color: brand.cream }}>
-        <X size={22} />
-      </IconButton>
-    </Box>
-  );
-}
-
 /** Read-only detail of one sale with a Reprint button. */
 function SaleDetail({ id, printing, onBack, onClose }: { id: number; printing: Printing; onBack: () => void; onClose: () => void }) {
   const { detail: d, error, reload } = useOrderDetail(id);
   const prints = usePrintActions(printing, d, reload);
   return (
     <>
-      <Header title={d?.invoiceNo ?? "Sale"} subtitle="Read-only" onBack={onBack} onClose={onClose} />
-      <Box sx={{ flex: 1, overflowY: "auto", bgcolor: "#FFFFFF" }}>
+      <DrawerHeader title={d?.invoiceNo ?? "Sale"} onBack={onBack} onClose={onClose} />
+      <Box sx={{ flex: 1, overflowY: "auto" }}>
         {error ? (
           <Box sx={{ p: 3 }}>
             <Alert
@@ -274,14 +217,14 @@ function SaleDetail({ id, printing, onBack, onClose }: { id: number; printing: P
         )}
       </Box>
       {d && prints.isPaid ? (
-        <Box sx={{ px: 2.5, py: 2, borderTop: 1, borderColor: "divider" }}>
+        <Box sx={{ px: 2.5, py: 2, borderTop: `1px solid ${ui.line}` }}>
           <Button
             fullWidth
             variant="contained"
             startIcon={<Printer size={18} />}
             onClick={prints.reprint}
             disabled={prints.reprinting}
-            sx={{ minHeight: 48 }}
+            size="large"
           >
             {prints.reprinting ? "Printing…" : "Reprint receipt"}
           </Button>

@@ -18,7 +18,7 @@ import { roleLabel } from "@/lib/rbac/role-label";
 import type { ActionResult } from "@/server/action";
 import type { RoleRow } from "@/server/roles/roles";
 import { PERMISSION_INFO, permissionsByArea, roleChangeWarnings } from "@/server/roles/schemas";
-import { brand } from "@/theme/theme";
+import { ui } from "@/theme/tokens";
 import { createRoleAction, updateRoleAction } from "./actions";
 
 const NETWORK_ERROR = "Could not reach the server. Please try again.";
@@ -82,7 +82,7 @@ export default function RoleDialog({ role, onClose, onSaved, grantable }: Props)
 
   return (
     <Dialog open onClose={pending ? undefined : onClose} maxWidth="md" fullWidth scroll="paper" aria-labelledby="role-dialog-title">
-      <DialogTitle id="role-dialog-title" sx={{ fontWeight: 700 }}>
+      <DialogTitle id="role-dialog-title">
         {title}
       </DialogTitle>
       <DialogContent dividers>
@@ -109,7 +109,7 @@ export default function RoleDialog({ role, onClose, onSaved, grantable }: Props)
             onChange={(e) => setDescription(e.target.value)}
             disabled={pending || readOnly}
             error={!!error.description}
-            helperText={error.description ?? "Optional — what this role is for"}
+            helperText={error.description ?? "Optional: what this role is for"}
             slotProps={{ htmlInput: { maxLength: 160 } }}
           />
         </Box>
@@ -119,7 +119,7 @@ export default function RoleDialog({ role, onClose, onSaved, grantable }: Props)
             const on = areaKeys.filter((k) => keys.has(k)).length;
             const editable = areaKeys.filter((k) => !locked(k));
             return (
-              <Box key={area} component="fieldset" sx={{ border: `1px solid ${brand.line}`, borderRadius: "14px", p: 1.5, m: 0, minWidth: 0 }}>
+              <Box key={area} component="fieldset" sx={{ border: `1px solid ${ui.line}`, borderRadius: "14px", p: 1.5, m: 0, minWidth: 0 }}>
                 <Box component="legend" sx={{ px: 0.75, display: "flex", alignItems: "center", gap: 0.5 }}>
                   <Checkbox
                     size="small"
@@ -130,7 +130,7 @@ export default function RoleDialog({ role, onClose, onSaved, grantable }: Props)
                     slotProps={{ input: { "aria-label": `All ${area} permissions` } }}
                     sx={{ p: 0.5 }}
                   />
-                  <Typography sx={{ fontWeight: 800, fontSize: 14 }}>{area}</Typography>
+                  <Typography sx={{ fontWeight: 700, fontSize: 14 }}>{area}</Typography>
                   <Typography variant="caption" sx={{ color: "text.secondary" }}>
                     {on}/{areaKeys.length}
                   </Typography>
@@ -186,7 +186,7 @@ export default function RoleDialog({ role, onClose, onSaved, grantable }: Props)
           </Alert>
         ) : null}
       </DialogContent>
-      <DialogActions sx={{ px: 3, py: 2 }}>
+      <DialogActions>
         <Button onClick={onClose} disabled={pending} color="inherit">
           {readOnly ? "Close" : "Cancel"}
         </Button>

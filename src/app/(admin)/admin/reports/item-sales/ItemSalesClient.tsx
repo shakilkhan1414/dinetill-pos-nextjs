@@ -1,24 +1,27 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import Link from "next/link";
 import type { ColumnDef } from "@tanstack/react-table";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import MenuItem from "@mui/material/MenuItem";
-import Paper from "@mui/material/Paper";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { Banknote, ChevronLeft, Download, Percent, ReceiptText, RotateCcw, TrendingUp, Utensils } from "lucide-react";
+import { Banknote, Download, Percent, ReceiptText, RotateCcw, TrendingUp, Utensils } from "lucide-react";
 import DataTable from "@/components/admin/DataTable";
 import PageHeader from "@/components/admin/PageHeader";
 import DateRangeFilter from "@/components/dashboard/DateRangeFilter";
-import KpiCard from "@/components/dashboard/KpiCard";
 import type { DashboardPreset } from "@/components/dashboard/range";
 import { exportUrlForRange, filterProducts, formatVariantLine, groupByCategory, type ExportFormat } from "@/components/reports/item-report";
 import { formatBDT } from "@/lib/money";
 import { LINE_SALES_NOTE } from "@/server/reports/export/columns";
 import type { CategoryRow, ItemSalesReport, ProductRow } from "@/server/reports/item-sales";
+import FilterBar from "@/components/admin/FilterBar";
+import EmptyState from "@/components/ui/EmptyState";
+import Panel from "@/components/ui/Panel";
+import SearchField from "@/components/ui/SearchField";
+import StatTile, { StatGrid } from "@/components/ui/StatTile";
+import { tabular, ui } from "@/theme/tokens";
 
 type SortKey = "pieces" | "netRevenue" | "orders" | "netQuantity" | "name";
 
@@ -77,8 +80,8 @@ const categoryColumns: ColumnDef<CategoryRow>[] = [
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Box component="section" sx={{ mt: { xs: 3.5, md: 4 } }}>
-      <Typography component="h2" variant="overline" sx={{ display: "block", color: "text.secondary", mb: 1.25, lineHeight: 1.6 }}>
+    <Box component="section" sx={{ mt: 3 }}>
+      <Typography component="h2" sx={{ mb: 1.25, fontSize: 16.5, fontWeight: 700 }}>
         {title}
       </Typography>
       {children}
@@ -88,30 +91,29 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function TopList({ title, items, empty }: { title: string; items: { key: string; name: string; detail: string }[]; empty: string }) {
   return (
-    <Paper variant="outlined" component="section" aria-label={title} sx={{ p: 2.25 }}>
-      <Typography component="h3" sx={{ fontWeight: 700, fontSize: 16, mb: 1 }}>
-        {title}
-      </Typography>
+    <Panel title={title}>
       {items.length === 0 ? (
         <Typography variant="body2" sx={{ color: "text.secondary" }}>
           {empty}
         </Typography>
       ) : (
-        <Box component="ol" sx={{ m: 0, pl: 2.5, display: "grid", gap: 0.75 }}>
-          {items.map((i) => (
-            <li key={i.key}>
-              <Typography component="span" sx={{ fontWeight: 600 }}>
+        <Box component="ol" sx={{ m: 0, p: 0, listStyle: "none", display: "grid", gap: 1 }}>
+          {items.map((i, n) => (
+            <Box component="li" key={i.key} sx={{ display: "flex", alignItems: "baseline", gap: 1.25, fontSize: 14.5 }}>
+              <Box component="span" aria-hidden sx={{ width: 16, flexShrink: 0, color: ui.muted, ...tabular }}>
+                {n + 1}
+              </Box>
+              <Box component="span" sx={{ flex: 1, minWidth: 0, fontWeight: 600 }}>
                 {i.name}
-              </Typography>
-              <Typography component="span" variant="body2" sx={{ color: "text.secondary" }}>
-                {" — "}
+              </Box>
+              <Box component="span" sx={{ color: ui.muted, whiteSpace: "nowrap", ...tabular }}>
                 {i.detail}
-              </Typography>
-            </li>
+              </Box>
+            </Box>
           ))}
         </Box>
       )}
-    </Paper>
+    </Panel>
   );
 }
 
@@ -155,47 +157,41 @@ export default function ItemSalesClient({
   const empty = report.products.length === 0 && Number(totals.orders) === 0;
 
   return (
-    <Box sx={{ maxWidth: 1360 }}>
-      <Button component={Link} href="/admin/reports" size="small" startIcon={<ChevronLeft size={16} />} sx={{ mb: 1, ml: -1 }}>
-        All reports
-      </Button>
+    <>
       <PageHeader
-        overline="Reports"
-        title="Item Sales Report"
+        title="Item sales"
+        back={{ href: "/admin/reports", label: "All reports" }}
         description="Pieces and revenue by product for paid orders, net of refunds."
         actions={[exportBtn("xlsx", "Excel"), exportBtn("csv", "CSV"), exportBtn("pdf", "PDF")]}
       />
       <DateRangeFilter key={`${preset}:${from}:${to}`} preset={preset} from={from} to={to} label={label} />
 
       <Section title="Summary">
-        <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", md: "repeat(3, 1fr)" } }}>
-          <KpiCard icon={<ReceiptText size={18} />} label="Orders" value={num(totals.orders)} caption="Paid orders" tone="charcoal" />
-          <KpiCard icon={<Utensils size={18} />} label="Pieces sold" value={num(totals.piecesSold)} caption="Net of refunded items" tone="saffron" emphasis />
-          <KpiCard icon={<Banknote size={18} />} label="Gross sales" value={formatBDT(totals.grossSales)} caption="Incl. tax" tone="charcoal" />
-          <KpiCard icon={<Percent size={18} />} label="Discounts" value={formatBDT(totals.discounts)} caption="Item + order discounts" tone="saffron" />
-          <KpiCard icon={<RotateCcw size={18} />} label="Refunds" value={formatBDT(totals.refunds)} caption="Issued in this period" tone="red" />
-          <KpiCard icon={<TrendingUp size={18} />} label="Net sales" value={formatBDT(totals.netSales)} caption="Sales − tax − refunds" tone="green" />
-        </Box>
+        <StatGrid min={210}>
+          <StatTile icon={<ReceiptText size={16} />} label="Orders" value={num(totals.orders)} caption="Paid orders" />
+          <StatTile icon={<Utensils size={16} />} label="Pieces sold" value={num(totals.piecesSold)} caption="Net of refunded items" />
+          <StatTile icon={<Banknote size={16} />} label="Gross sales" value={formatBDT(totals.grossSales)} caption="Incl. tax" />
+          <StatTile icon={<Percent size={16} />} label="Discounts" value={formatBDT(totals.discounts)} caption="Item + order discounts" />
+          <StatTile icon={<RotateCcw size={16} />} label="Refunds" value={formatBDT(totals.refunds)} caption="Issued in this period" />
+          <StatTile icon={<TrendingUp size={16} />} label="Net sales" value={formatBDT(totals.netSales)} caption="Sales − tax − refunds" tone="good" />
+        </StatGrid>
       </Section>
 
       {empty ? (
-        <Paper variant="outlined" sx={{ mt: 4, p: 4, textAlign: "center" }}>
-          <Typography sx={{ fontWeight: 700 }}>No sales in this period</Typography>
-          <Typography variant="body2" sx={{ color: "text.secondary", mt: 0.5 }}>
-            Paid orders will show up here. Try a wider date range.
-          </Typography>
-        </Paper>
+        <Panel sx={{ mt: 2 }}>
+          <EmptyState icon={<ReceiptText size={24} />} title="No sales in this period" hint="Paid orders show up here. Try a wider date range." />
+        </Panel>
       ) : null}
 
-      <Section title="Best sellers & slow movers">
+      <Section title="Best sellers and slow movers">
         <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", md: "repeat(3, 1fr)" } }}>
           <TopList
-            title="Best sellers · pieces"
+            title="Best sellers by pieces"
             empty="No items counted in pieces were sold in this period."
             items={report.bestByPieces.map((r) => ({ key: rowId(r), name: productName(r), detail: `${num(r.pieces)} pieces` }))}
           />
           <TopList
-            title="Best sellers · net sales"
+            title="Best sellers by net sales"
             empty="No sales in this period."
             items={report.bestByRevenue.map((r) => ({ key: rowId(r), name: productName(r), detail: formatBDT(r.netRevenue) }))}
           />
@@ -217,21 +213,15 @@ export default function ItemSalesClient({
           columns={categoryColumns}
           data={report.categories}
           getRowId={(r) => r.categoryName}
-          emptyState={<Typography sx={{ p: 3, color: "text.secondary" }}>No category sales in this period.</Typography>}
+          emptyState={<EmptyState compact title="No category sales in this period" />}
         />
         <LineSalesNote />
       </Section>
 
       <Section title="Pieces by product">
-        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.5, mb: 2 }}>
-          <TextField
-            size="small"
-            label="Search products"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            sx={{ minWidth: 240 }}
-          />
-          <TextField select size="small" label="Sort by" value={sortKey} onChange={(e) => setSortKey(e.target.value as SortKey)} sx={{ minWidth: 150 }}>
+        <FilterBar label="products">
+          <SearchField value={query} onChange={setQuery} placeholder="Search products" />
+          <TextField select label="Sort by" value={sortKey} onChange={(e) => setSortKey(e.target.value as SortKey)}>
             {SORTS.map((s) => (
               <MenuItem key={s.key} value={s.key}>
                 {s.label}
@@ -241,11 +231,11 @@ export default function ItemSalesClient({
           <Button variant="outlined" onClick={() => setDesc((d) => !d)} aria-label={desc ? "Sorted descending" : "Sorted ascending"}>
             {desc ? "High to low" : "Low to high"}
           </Button>
-        </Box>
+        </FilterBar>
         {groups.length === 0 ? (
-          <Paper variant="outlined" sx={{ p: 3, textAlign: "center", color: "text.secondary" }}>
-            {query.trim() ? "No products match your search." : "No products sold in this period."}
-          </Paper>
+          <Panel>
+            <EmptyState compact title={query.trim() ? "No products match" : "No products sold in this period"} />
+          </Panel>
         ) : (
           <Box sx={{ display: "grid", gap: 2.5 }}>
             {groups.map((g) => (
@@ -260,13 +250,13 @@ export default function ItemSalesClient({
         )}
         {groups.length > 0 ? <LineSalesNote /> : null}
       </Section>
-    </Box>
+    </>
   );
 }
 
 function LineSalesNote() {
   return (
-    <Typography variant="caption" component="p" sx={{ color: "text.secondary", fontStyle: "italic", mt: 1 }}>
+    <Typography variant="caption" component="p" sx={{ color: "text.secondary", mt: 1 }}>
       {LINE_SALES_NOTE}
     </Typography>
   );

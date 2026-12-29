@@ -1,39 +1,131 @@
-@import "tailwindcss";
-
+/* Design tokens. TypeScript names for these are in src/theme/tokens.ts. */
 :root {
-  --background: #fbf6ee;
-  --foreground: #2b2523;
+  --ui-bg: #f2f5f6;
+  --ui-surface: #ffffff;
+  --ui-sunken: #edf2f3;
+  --ui-hover: #e6eef0;
+  --ui-line: #dce4e7;
+  --ui-line-strong: #c3d0d5;
+  --ui-text: #0f1b24;
+  --ui-muted: #55656f;
+
+  --ui-primary: #0b7c70;
+  --ui-primary-strong: #075e55;
+  --ui-primary-soft: #ddf3ef;
+  --ui-on-primary: #ffffff;
+  --ui-accent: #f58a3c;
+  --ui-accent-soft: #ffebdc;
+  --ui-accent-ink: #9a4508;
+  --ui-on-accent: #2a1204;
+
+  --ui-ink: #0f1b24;
+  --ui-ink-raised: #1b2b37;
+  --ui-ink-line: #2a3c49;
+  --ui-on-ink: #f1f6f8;
+  --ui-on-ink-muted: #a3b5bf;
+
+  --ui-good: #1b7f3b;
+  --ui-good-soft: #ddf3e3;
+  --ui-warn: #8a5a00;
+  --ui-warn-soft: #fdf0cf;
+  --ui-bad: #c3352b;
+  --ui-bad-soft: #fce4e1;
+  --ui-info: #2f5bd0;
+  --ui-info-soft: #e3eafc;
+
+  --ui-series-1: #009a85;
+  --ui-series-2: #f07a2b;
+  --ui-series-3: #4c6fe0;
+  --ui-series-4: #d14b95;
+  --ui-series-5: #a88300;
+
+  --ui-shadow-sm: 0 1px 2px rgb(15 27 36 / 0.06);
+  --ui-shadow-md: 0 8px 24px rgb(15 27 36 / 0.1);
+  --ui-shadow-lg: 0 24px 60px rgb(15 27 36 / 0.22);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-jakarta);
+[data-theme="dark"] {
+  --ui-bg: #0c141a;
+  --ui-surface: #131d26;
+  --ui-sunken: #1b2833;
+  --ui-hover: #22323e;
+  --ui-line: #273744;
+  --ui-line-strong: #3a4d5b;
+  --ui-text: #e8eff2;
+  --ui-muted: #9db0bb;
+
+  --ui-primary: #2cc3af;
+  --ui-primary-strong: #5ad8c7;
+  --ui-primary-soft: #12352f;
+  --ui-on-primary: #04211d;
+  --ui-accent: #ff9652;
+  --ui-accent-soft: #3a2415;
+  --ui-accent-ink: #ffc59b;
+  --ui-on-accent: #2a1204;
+
+  --ui-ink: #0a1117;
+  --ui-ink-raised: #16222c;
+  --ui-ink-line: #243541;
+  --ui-on-ink: #e8eff2;
+  --ui-on-ink-muted: #9db0bb;
+
+  --ui-good: #6bd68b;
+  --ui-good-soft: #13301e;
+  --ui-warn: #f3c45a;
+  --ui-warn-soft: #36290e;
+  --ui-bad: #ff8a80;
+  --ui-bad-soft: #3d1b19;
+  --ui-info: #93aeff;
+  --ui-info-soft: #1a2648;
+
+  --ui-series-1: #00a892;
+  --ui-series-2: #e8742c;
+  --ui-series-3: #5f82f0;
+  --ui-series-4: #d4559f;
+  --ui-series-5: #b58900;
+
+  --ui-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
+  --ui-shadow-md: 0 8px 24px rgb(0 0 0 / 0.4);
+  --ui-shadow-lg: 0 24px 60px rgb(0 0 0 / 0.6);
+}
+
+html {
+  accent-color: var(--ui-primary);
+  scrollbar-color: var(--ui-line-strong) transparent;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
-  /* No page-level horizontal scrollbar: wide tables scroll inside their own container. */
-  overflow-x: hidden;
-  background: var(--background);
-  color: var(--foreground);
+  overflow-wrap: break-word;
 }
 
-/* Thin deep-red scrollbars everywhere. */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: #8e2c1e transparent;
+button {
+  font: inherit;
 }
-*::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
 }
-*::-webkit-scrollbar-track {
-  background: transparent;
+
+::selection {
+  background: var(--ui-primary-soft);
+  color: var(--ui-primary-strong);
 }
-*::-webkit-scrollbar-thumb {
-  background: #8e2c1e;
-  border-radius: 3px;
+
+:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: 2px;
 }
-*::-webkit-scrollbar-thumb:hover {
-  background: #6f2016;
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

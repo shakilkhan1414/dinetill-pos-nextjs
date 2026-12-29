@@ -69,7 +69,7 @@ describe("playCampaign", () => {
     expect(calls[0].data).toEqual({ stoppedAt: null, startsAt: before });
   });
   it("refuses one past its end", async () => {
-    await expect(playCampaign(fake(stopped).db, admin, 1, after)).rejects.toThrow("edit its dates");
+    await expect(playCampaign(fake(stopped).db, admin, 1, after)).rejects.toThrow("Edit its dates");
   });
 });
 

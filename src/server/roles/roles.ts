@@ -26,7 +26,7 @@ import {
 
 /*
  * Roles & permissions editor. Every function asserts `roles.manage`, runs its
- * writes in one transaction (role row locked) and audits there.
+ * writes in one transaction (role row locked).
  *
  * Lock-out rules: SUPER_ADMIN is read-only (always every permission; the seed
  * re-asserts that too); built-in MANAGER/CASHIER keep their names and cannot
@@ -91,7 +91,7 @@ async function lockRole(tx: Prisma.TransactionClient, id: number): Promise<Loade
 
 async function permissionIds(tx: Prisma.TransactionClient, keys: readonly PermissionKey[]): Promise<number[]> {
   const rows = await tx.permission.findMany({ where: { key: { in: [...keys] } }, select: { id: true } });
-  if (rows.length !== keys.length) throw new DomainError("Unknown permission — run the database seed first");
+  if (rows.length !== keys.length) throw new DomainError("Unknown permission. Run the database seed first.");
   return rows.map((r) => r.id);
 }
 
@@ -139,7 +139,7 @@ export async function listRoles(db: Db, actor: AuthUser): Promise<RoleRow[]> {
   const roles = await db.role.findMany({ include: roleInclude });
   // Built-ins first in their natural order, then custom roles A–Z.
   const rank = (n: string) => {
-    const i = ["SUPER_ADMIN", "MANAGER", "CASHIER"].indexOf(n);
+    const i = ["SUPER_ADMIN", "MANAGER", "CASHIER", "KITCHEN"].indexOf(n);
     return i === -1 ? 3 : i;
   };
   return roles.sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name)).map((r) => toRow(r, actor));

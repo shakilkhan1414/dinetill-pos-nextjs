@@ -7,7 +7,7 @@ import { DomainError } from "@/server/errors";
 import { getSessionReport } from "@/server/register/report";
 import SessionDetail, { SessionDetailSkeleton } from "../SessionDetail";
 
-export const metadata: Metadata = { title: "Shift · DineTill POS" };
+export const metadata: Metadata = { title: "Shift" };
 
 type Params = Promise<{ id: string }>;
 

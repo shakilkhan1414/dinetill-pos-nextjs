@@ -16,7 +16,7 @@ dayjs.extend(timezone);
 /*
  * Daily item sales report (pure server code: no Next imports).
  *
- * Definitions (binding, see Phase 5 global constraints; same as the dashboard):
+ * Definitions (same as the dashboard):
  * - "sale" = paid order: status ≠ CANCELLED and paymentStatus in
  *   (PAID, PARTIALLY_REFUNDED, REFUNDED), dated by completedAt within the Dhaka
  *   range (end exclusive), branch = the user's branch.

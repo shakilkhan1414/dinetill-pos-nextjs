@@ -78,7 +78,7 @@ export const employeeSalesReport: ReportDefinition = {
       totals,
       notes: [
         "Sales are paid orders by completion time; refunds by the day they were issued, credited to whoever issued them.",
-        ...(perf.financial ? ["Cash difference = Σ (counted − expected) of the employee's shifts closed in the range."] : []),
+        ...(perf.financial ? ["Cash difference = Σ (counted − expected) of the employee's till days closed in the range."] : []),
       ],
     };
   },

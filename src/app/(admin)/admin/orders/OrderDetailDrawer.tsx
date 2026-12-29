@@ -4,22 +4,22 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
 import Divider from "@mui/material/Divider";
 import Drawer from "@mui/material/Drawer";
-import IconButton from "@mui/material/IconButton";
 import Skeleton from "@mui/material/Skeleton";
-import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
-import { Ban, FileText, Printer, RotateCcw, Undo2, X } from "lucide-react";
+import { Ban, Printer, RotateCcw, Undo2 } from "lucide-react";
 import { paymentLabel } from "@/components/dashboard/chart-utils";
+import { orderTypeLabel } from "@/components/pos/order-ui";
 import PrintFailedDialog from "@/components/pos/PrintFailedDialog";
 import { usePrintTask, type Printing } from "@/components/pos/use-printing";
-import { ORDER_DATE_FILTER_CAPTION } from "@/lib/copy";
+import Badge from "@/components/ui/Badge";
+import DrawerHeader from "@/components/ui/DrawerHeader";
 import { displayName } from "@/lib/display";
 import { formatBDT } from "@/lib/money";
+import { modifierText } from "@/server/pos/modifiers";
 import type { OrderDetail } from "@/server/orders/queries";
-import { brand } from "@/theme/theme";
+import { srOnly, ui, type Tone, tabular } from "@/theme/tokens";
 import { getOrderDetailAction } from "./actions";
 
 /* ------------------------------------------------------------ formatting */
@@ -39,45 +39,42 @@ const timeFmt = new Intl.DateTimeFormat("en-GB", { hour: "numeric", minute: "2-d
 export const fmtDateTime = (d: Date | string) => dateTimeFmt.format(new Date(d));
 export const fmtTime = (d: Date | string) => timeFmt.format(new Date(d));
 
-const CHIP: Record<string, { label: string; bg: string; fg: string }> = {
-  PENDING: { label: "Pending", bg: brand.creamDeep, fg: brand.charcoal },
-  PREPARING: { label: "Preparing", bg: "#FBE7C6", fg: "#7A4B00" },
-  READY: { label: "Ready", bg: "#D9F0DF", fg: "#1E6B35" },
-  SERVED: { label: "Served", bg: "#E4E0F5", fg: "#3F3576" },
-  COMPLETED: { label: "Completed", bg: "#D9F0DF", fg: "#1E6B35" },
-  CANCELLED: { label: "Cancelled", bg: "#F6D9D4", fg: brand.redDark },
-  REFUNDED: { label: "Refunded", bg: "#F6D9D4", fg: brand.redDark },
-  PARTIALLY_REFUNDED: { label: "Partly refunded", bg: "#FBE7C6", fg: "#7A4B00" },
-  UNPAID: { label: "Unpaid", bg: "#FFFFFF", fg: brand.muted },
-  PAID: { label: "Paid", bg: "#D9F0DF", fg: "#1E6B35" },
+const CHIP: Record<string, { label: string; tone: Tone }> = {
+  PENDING: { label: "New", tone: "neutral" },
+  PREPARING: { label: "Preparing", tone: "warn" },
+  READY: { label: "Ready", tone: "good" },
+  SERVED: { label: "Served", tone: "info" },
+  COMPLETED: { label: "Completed", tone: "good" },
+  CANCELLED: { label: "Cancelled", tone: "bad" },
+  REFUNDED: { label: "Refunded", tone: "bad" },
+  PARTIALLY_REFUNDED: { label: "Partly refunded", tone: "warn" },
+  UNPAID: { label: "Unpaid", tone: "accent" },
+  PAID: { label: "Paid", tone: "good" },
 };
 
-/** Order status / payment status chip (`kind` only changes the accessible name). */
+/** Order status / payment status label (`kind` is only read out). */
 export function OrderChip({ value, kind = "status" }: { value: string; kind?: "status" | "payment" }) {
-  const m = CHIP[value] ?? { label: value, bg: brand.creamDeep, fg: brand.charcoal };
+  const m = CHIP[value] ?? { label: value, tone: "neutral" as const };
   return (
-    <Chip
-      size="small"
-      label={m.label}
-      aria-label={`${kind === "payment" ? "Payment" : "Status"}: ${m.label}`}
-      variant={value === "UNPAID" ? "outlined" : "filled"}
-      sx={{ bgcolor: m.bg, color: m.fg, fontWeight: 800, height: 22 }}
-    />
+    <Badge tone={m.tone}>
+      <Box component="span" sx={srOnly}>
+        {kind === "payment" ? "Payment: " : "Status: "}
+      </Box>
+      {m.label}
+    </Badge>
   );
 }
 
 const PRINT_KIND: Record<string, string> = { RECEIPT: "Receipt", REPRINT: "Reprint", BILL: "Bill", KITCHEN: "Kitchen ticket", TEST: "Test page", REFUND: "Refund slip" };
 const PRINT_STATUS: Record<string, { label: string; color: string }> = {
-  PENDING: { label: "Pending", color: brand.muted },
-  SUCCESS: { label: "Printed", color: "#1E6B35" },
-  FAILED: { label: "Failed", color: brand.redDark },
+  PENDING: { label: "Pending", color: ui.muted },
+  SUCCESS: { label: "Printed", color: ui.good },
+  FAILED: { label: "Failed", color: ui.bad },
 };
 
-/** "Table 4", the customer's name, or "Takeaway"/"Dine-in". */
+/** "Table 4 · Rahim", "Delivery · Rahim" or just "Takeaway". */
 export function orderPlace(o: { tableNo: string | null; customerName: string | null; orderType: string }): string {
-  const type = o.orderType === "TAKEAWAY" ? "Takeaway" : "Dine-in";
-  if (o.tableNo) return `Table ${o.tableNo}${o.customerName ? ` · ${o.customerName}` : ""}`;
-  return o.customerName ? `${type} · ${o.customerName}` : type;
+  return [o.tableNo ? `Table ${o.tableNo}` : orderTypeLabel(o.orderType), o.customerName].filter(Boolean).join(" · ");
 }
 
 const money = (v: string) => formatBDT(v);
@@ -134,10 +131,14 @@ export function useOrderDetail(id: number | null) {
 
 function Section({ title, children, count }: { title: string; children: ReactNode; count?: number }) {
   return (
-    <Box component="section" aria-label={title} sx={{ px: 3, py: 2 }}>
-      <Typography variant="overline" sx={{ color: "text.secondary", fontWeight: 800, letterSpacing: "0.1em" }}>
+    <Box component="section" aria-label={title} sx={{ px: { xs: 2, sm: 2.5 }, py: 2 }}>
+      <Typography component="h3" sx={{ fontSize: 14.5, fontWeight: 700 }}>
         {title}
-        {count !== undefined ? ` · ${count}` : ""}
+        {count !== undefined ? (
+          <Box component="span" sx={{ ml: 0.75, fontWeight: 500, color: ui.muted }}>
+            {count}
+          </Box>
+        ) : null}
       </Typography>
       <Box sx={{ mt: 1 }}>{children}</Box>
     </Box>
@@ -152,9 +153,9 @@ function Row({ label, value, strong, tone }: { label: ReactNode; value: ReactNod
         justifyContent: "space-between",
         gap: 2,
         py: 0.4,
-        fontWeight: strong ? 800 : 500,
+        fontWeight: strong ? 700 : 500,
         fontSize: strong ? 17 : 14.5,
-        color: tone === "red" ? brand.redDark : tone === "muted" ? "text.secondary" : "text.primary",
+        color: tone === "red" ? ui.bad : tone === "muted" ? "text.secondary" : "text.primary",
       }}
     >
       <span>{label}</span>
@@ -176,31 +177,38 @@ const Muted = ({ children }: { children: ReactNode }) => (
 export function OrderDetailBody({ d, onReprintRefund, reprintingRefund }: { d: OrderDetail; onReprintRefund?: (refundId: number) => void; reprintingRefund?: boolean }) {
   return (
     <>
-      <Box sx={{ px: 3, pt: 2.5, pb: 2 }}>
+      <Box sx={{ px: { xs: 2, sm: 2.5 }, pt: 2, pb: 2 }}>
         <Box sx={{ display: "flex", gap: 0.75, flexWrap: "wrap", mb: 1 }}>
           <OrderChip value={d.status} />
           {d.paymentStatus !== d.status ? <OrderChip value={d.paymentStatus} kind="payment" /> : null}
         </Box>
         <Typography sx={{ fontWeight: 700 }}>{orderPlace(d)}</Typography>
         <Typography variant="body2" sx={{ color: "text.secondary", mt: 0.5 }}>
-          Cashier {d.cashierName} · opened {fmtDateTime(d.createdAt)}
+          Taken by {d.cashierName}, opened {fmtDateTime(d.createdAt)}
         </Typography>
-        <Typography variant="caption" sx={{ color: "text.secondary", display: "block" }}>
-          {ORDER_DATE_FILTER_CAPTION}
-        </Typography>
+        {d.customerPhone ? (
+          <Typography variant="body2" sx={{ mt: 0.5 }}>
+            Phone {d.customerPhone}
+          </Typography>
+        ) : null}
+        {d.deliveryAddress ? (
+          <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>
+            Deliver to {d.deliveryAddress}
+          </Typography>
+        ) : null}
         {d.completedAt ? (
           <Typography variant="body2" sx={{ color: "text.secondary" }}>
             Paid {fmtDateTime(d.completedAt)}
           </Typography>
         ) : null}
         {d.cancelledAt ? (
-          <Alert severity="error" variant="outlined" sx={{ mt: 1.5, borderRadius: "12px" }}>
+          <Alert severity="error" variant="outlined" sx={{ mt: 1.5 }}>
             Cancelled {fmtDateTime(d.cancelledAt)}
-            {d.cancelReason ? ` — ${d.cancelReason}` : ""}
+            {d.cancelReason ? `: ${d.cancelReason}` : ""}
           </Alert>
         ) : null}
         {d.note ? (
-          <Typography variant="body2" sx={{ mt: 1, fontStyle: "italic" }}>
+          <Typography variant="body2" sx={{ mt: 1 }}>
             Note: {d.note}
           </Typography>
         ) : null}
@@ -211,9 +219,9 @@ export function OrderDetailBody({ d, onReprintRefund, reprintingRefund }: { d: O
         <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0, display: "grid", gap: 1 }}>
           {d.items.map((i) => (
             <Box component="li" key={i.id} sx={{ display: "flex", gap: 1.5, alignItems: "flex-start" }}>
-              <Typography sx={{ fontWeight: 800, minWidth: 34, fontVariantNumeric: "tabular-nums" }}>{i.quantity} ×</Typography>
+              <Typography sx={{ fontWeight: 650, minWidth: 34, ...tabular }}>{i.quantity} ×</Typography>
               <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography sx={{ fontWeight: 700, lineHeight: 1.3 }}>
+                <Typography sx={{ fontWeight: 600, lineHeight: 1.35 }}>
                   {displayName(i.productName)}{" "}
                   <Box component="span" sx={{ color: "text.secondary", fontWeight: 500 }}>
                     ({i.variantName})
@@ -225,13 +233,11 @@ export function OrderDetailBody({ d, onReprintRefund, reprintingRefund }: { d: O
                     ? ` · discount ${money((Number(i.itemDiscountAmount) + Number(i.campaignDiscountAmount)).toFixed(2))}`
                     : ""}
                 </Typography>
+                {i.modifiers.length ? <Typography sx={{ fontSize: 13, color: ui.muted }}>+ {modifierText(i.modifiers)}</Typography> : null}
+                {i.note ? <Typography sx={{ fontSize: 13, color: ui.accentInk }}>“{i.note}”</Typography> : null}
                 {i.refundedQty > 0 ? (
-                  <Box>
-                    <Chip
-                      size="small"
-                      label={`${i.refundedQty} refunded`}
-                      sx={{ height: 20, mt: 0.5, bgcolor: "#F6D9D4", color: brand.redDark, fontWeight: 700 }}
-                    />
+                  <Box sx={{ mt: 0.5 }}>
+                    <Badge tone="bad">{i.refundedQty} refunded</Badge>
                   </Box>
                 ) : null}
               </Box>
@@ -252,7 +258,9 @@ export function OrderDetailBody({ d, onReprintRefund, reprintingRefund }: { d: O
           />
         ) : null}
         {nonZero(d.taxAmount) ? <Row label={`Tax (${Number(d.taxRate)}%)`} value={money(d.taxAmount)} /> : null}
-        {nonZero(d.packagingCharge) ? <Row label="Takeaway service charge" value={money(d.packagingCharge)} /> : null}
+        {nonZero(d.packagingCharge) ? <Row label="Packaging" value={money(d.packagingCharge)} /> : null}
+        {nonZero(d.serviceCharge) ? <Row label="Service charge" value={money(d.serviceCharge)} /> : null}
+        {nonZero(d.deliveryCharge) ? <Row label="Delivery" value={money(d.deliveryCharge)} /> : null}
         {nonZero(d.roundingAdjustment) ? <Row label="Rounding" value={money(d.roundingAdjustment)} /> : null}
         <Row label="Total" value={money(d.total)} strong />
         {d.paymentStatus !== "UNPAID" ? (
@@ -300,9 +308,9 @@ export function OrderDetailBody({ d, onReprintRefund, reprintingRefund }: { d: O
           <Section title="Refunds" count={d.refunds.length}>
             <Box sx={{ display: "grid", gap: 1.5 }}>
               {d.refunds.map((r) => (
-                <Box key={r.id} sx={{ p: 1.5, borderRadius: "12px", bgcolor: "#FBEDEA" }}>
+                <Box key={r.id} sx={{ p: 1.5, borderRadius: "12px", bgcolor: ui.badSoft }}>
                   <Box sx={{ display: "flex", justifyContent: "space-between", gap: 2 }}>
-                    <Typography sx={{ fontWeight: 800, color: brand.redDark }}>
+                    <Typography sx={{ fontWeight: 700, color: ui.bad }}>
                       {money(r.amount)} · {paymentLabel(r.method)}
                     </Typography>
                   </Box>
@@ -338,7 +346,7 @@ export function OrderDetailBody({ d, onReprintRefund, reprintingRefund }: { d: O
         ) : (
           <Box sx={{ display: "grid", gap: 0.5 }}>
             {d.printJobs.map((j) => {
-              const s = PRINT_STATUS[j.status] ?? { label: j.status, color: brand.muted };
+              const s = PRINT_STATUS[j.status] ?? { label: j.status, color: ui.muted };
               return (
                 <Box key={j.id} sx={{ display: "flex", justifyContent: "space-between", gap: 2, fontSize: 14 }}>
                   <span>
@@ -387,8 +395,8 @@ export function usePrintActions(printing: Printing, d: OrderDetail | null, onPri
   const dialogs = (
     <>
       <PrintFailedDialog task={reprint} what={d ? `The receipt for ${d.invoiceNo}` : "The receipt"} note="Nothing about the order changed." />
-      <PrintFailedDialog task={slip} what="The refund slip" note="The refund is saved — you can print the slip again any time." />
-      <PrintFailedDialog task={bill} what={d ? `The bill for ${d.invoiceNo}` : "The bill"} note="The order is saved — you can print the bill again any time." />
+      <PrintFailedDialog task={slip} what="The refund slip" note="The refund is saved. You can print the slip again any time." />
+      <PrintFailedDialog task={bill} what={d ? `The bill for ${d.invoiceNo}` : "The bill"} note="The order is saved. You can print the bill again any time." />
     </>
   );
   return {
@@ -410,13 +418,13 @@ export type OrderDetailDrawerProps = {
   orderId: number | null;
   onClose: () => void;
   printing: Printing;
-  /** `pos.sell` — print jobs go through the POS print actions. */
+  /** `pos.sell` or `orders.view_all`: reprint receipts and print bills. */
   canPrint: boolean;
   canCancel: boolean;
   canRefund: boolean;
-  /** Open the cancel / refund dialogs; without a handler the button is disabled. */
-  onCancel?: (order: OrderDetail, reload: () => void) => void;
-  onRefund?: (order: OrderDetail, reload: () => void) => void;
+  /** Open the cancel / refund dialogs. */
+  onCancel: (order: OrderDetail, reload: () => void) => void;
+  onRefund: (order: OrderDetail, reload: () => void) => void;
   /** Bump to re-fetch the open order (e.g. after a refund elsewhere). */
   refreshKey?: number;
 };
@@ -451,37 +459,13 @@ export default function OrderDetailDrawer({
       anchor="right"
       open={orderId !== null}
       onClose={onClose}
-      slotProps={{ paper: { sx: { width: { xs: "100%", sm: 520 }, bgcolor: brand.cream, display: "flex", flexDirection: "column" } } }}
+      slotProps={{ paper: { sx: { width: { xs: "100%", sm: 500 }, display: "flex", flexDirection: "column" } } }}
     >
-      <Box
-        sx={{
-          px: 3,
-          py: 2,
-          display: "flex",
-          alignItems: "center",
-          gap: 1.5,
-          bgcolor: brand.charcoal,
-          color: brand.cream,
-          backgroundImage: "radial-gradient(20rem 8rem at 0% 0%, rgba(178,58,40,0.55), transparent 70%)",
-        }}
-      >
-        <FileText size={22} color={brand.saffron} aria-hidden />
-        <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography variant="overline" sx={{ color: "rgba(251,246,238,0.7)", lineHeight: 1.4 }}>
-            Order
-          </Typography>
-          <Typography component="h2" sx={{ fontFamily: "var(--font-display), Georgia, serif", fontSize: 24, lineHeight: 1.15, wordBreak: "break-all" }}>
-            {d?.invoiceNo ?? (loading ? "Loading…" : "Order")}
-          </Typography>
-        </Box>
-        <IconButton onClick={onClose} aria-label="Close order details" sx={{ color: brand.cream }}>
-          <X size={22} />
-        </IconButton>
-      </Box>
+      <DrawerHeader title={d?.invoiceNo ?? (loading ? "Loading…" : "Order")} subtitle={d ? `${orderTypeLabel(d.orderType)} order` : undefined} onClose={onClose} />
 
-      <Box sx={{ flex: 1, overflowY: "auto", bgcolor: "#FFFFFF" }}>
+      <Box sx={{ flex: 1, overflowY: "auto" }}>
         {error ? (
-          <Box sx={{ p: 3 }}>
+          <Box sx={{ p: 2.5 }}>
             <Alert
               severity="error"
               action={
@@ -494,7 +478,7 @@ export default function OrderDetailDrawer({
             </Alert>
           </Box>
         ) : d ? (
-          <OrderDetailBody d={d} onReprintRefund={canPrint && canRefund ? prints.reprintSlip : undefined} reprintingRefund={prints.reprintingSlip} />
+          <OrderDetailBody d={d} onReprintRefund={canRefund ? prints.reprintSlip : undefined} reprintingRefund={prints.reprintingSlip} />
         ) : (
           <DetailSkeleton />
         )}
@@ -503,58 +487,35 @@ export default function OrderDetailDrawer({
       {d ? (
         <Box
           sx={{
-            px: 3,
-            py: 2,
+            px: { xs: 2, sm: 2.5 },
+            py: 1.75,
             display: "flex",
             flexWrap: "wrap",
             gap: 1,
             justifyContent: "flex-end",
-            borderTop: 1,
-            borderColor: "divider",
-            bgcolor: brand.cream,
+            borderTop: `1px solid ${ui.line}`,
+            "& > .MuiButton-root": { flex: { xs: 1, sm: "none" } },
           }}
         >
           {canPrint && prints.isPaid ? (
-            <Button variant="outlined" startIcon={<Printer size={18} />} onClick={prints.reprint} disabled={prints.reprinting} sx={{ minHeight: 44 }}>
+            <Button variant="outlined" startIcon={<Printer size={18} />} onClick={prints.reprint} disabled={prints.reprinting}>
               {prints.reprinting ? "Printing…" : "Reprint receipt"}
             </Button>
           ) : null}
           {canPrint && prints.isOpenUnpaid ? (
-            <Button variant="outlined" startIcon={<Printer size={18} />} onClick={prints.printBill} disabled={prints.billing} sx={{ minHeight: 44 }}>
+            <Button variant="outlined" startIcon={<Printer size={18} />} onClick={prints.printBill} disabled={prints.billing}>
               {prints.billing ? "Printing…" : "Print bill"}
             </Button>
           ) : null}
           {canCancel && prints.isOpenUnpaid ? (
-            <Tooltip title={onCancel ? "" : "Coming soon"}>
-              <span>
-                <Button
-                  color="error"
-                  variant="outlined"
-                  startIcon={<Ban size={18} />}
-                  disabled={!onCancel}
-                  onClick={() => onCancel?.(d, reload)}
-                  sx={{ minHeight: 44 }}
-                >
-                  Cancel order
-                </Button>
-              </span>
-            </Tooltip>
+            <Button color="error" variant="outlined" startIcon={<Ban size={18} />} onClick={() => onCancel(d, reload)}>
+              Cancel order
+            </Button>
           ) : null}
           {canRefund && refundable ? (
-            <Tooltip title={onRefund ? "" : "Coming soon"}>
-              <span>
-                <Button
-                  color="error"
-                  variant="contained"
-                  startIcon={<Undo2 size={18} />}
-                  disabled={!onRefund}
-                  onClick={() => onRefund?.(d, reload)}
-                  sx={{ minHeight: 44 }}
-                >
-                  Refund
-                </Button>
-              </span>
-            </Tooltip>
+            <Button color="error" variant="contained" startIcon={<Undo2 size={18} />} onClick={() => onRefund(d, reload)}>
+              Refund
+            </Button>
           ) : null}
         </Box>
       ) : null}

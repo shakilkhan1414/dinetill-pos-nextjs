@@ -21,7 +21,7 @@ describe("toCsv", () => {
   it("starts with a UTF-8 BOM and a header", () => {
     expect(csv.charCodeAt(0)).toBe(0xfeff);
     expect(lines[0]).toBe(
-      "Category,Product,Variant,Pieces per unit,Orders,Quantity,Refunded qty,Net quantity,Pieces sold,Line sales,Refunds,Net revenue",
+      "Category,Product,Size,Pieces per unit,Orders,Quantity,Refunded qty,Net quantity,Pieces sold,Line sales,Refunds,Net revenue",
     );
   });
 

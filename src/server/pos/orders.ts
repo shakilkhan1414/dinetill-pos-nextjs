@@ -1,14 +1,17 @@
 import Decimal from "decimal.js";
-import { Prisma, type ShopSettings } from "@/generated/prisma/client";
+import { Prisma, type KitchenStatus, type ShopSettings } from "@/generated/prisma/client";
 import type { AuthUser } from "@/lib/auth/login";
 import { assertAnyPermission, assertPermission, ForbiddenError, hasPermission } from "@/lib/rbac/check";
 import { assertManualAllowed, assertSameCampaignPrice } from "@/server/campaigns/apply";
 import { posCampaigns } from "@/server/campaigns/campaigns";
 import { campaignUnitDiscount, type Campaign } from "@/server/campaigns/rules";
 import { DomainError } from "@/server/errors";
+import { moveStock, stockChanges } from "@/server/stock/movements";
 import { inTx, money, type Db, type Tx } from "./db";
 import { nextInvoiceNo } from "./invoice";
-import { sellableVariantWhere } from "./menu";
+import { modifierGroupArgs, sellableVariantWhere, toMenuGroups } from "./menu";
+import { getOpenShift } from "./shifts";
+import { chosenModifiers, customisationKey, modifierError, priceWithModifiers, readModifiers, type LineModifier, type MenuModifierGroup } from "./modifiers";
 import {
   computeTotals,
   discountPercent,
@@ -22,6 +25,7 @@ import {
 import {
   cancelOrderInput,
   cartItemsInput,
+  CUSTOMER_NOT_FOUND,
   idSchema,
   OPEN_SHIFT_FIRST,
   ORDER_CLOSED,
@@ -30,12 +34,17 @@ import {
   ORDER_NOT_FOUND,
   REQUEST_KEY_REUSED,
   requestKeySchema,
+  orderDetailsInput,
   orderStatusInput,
   placeOrderInput,
+  TABLE_NOT_FOUND,
   updateItemInput,
   type CancelOrderInput,
   type CartItemInput,
   type OpenOrderStatus,
+  type OrderDetailsData,
+  type OrderDetailsInput,
+  type OrderTypeKey,
   type PlaceOrderInput,
   type UpdateItemInput,
 } from "./schemas";
@@ -59,7 +68,10 @@ export type OrderLineView = {
   campaignUnitDiscount: string;
   campaignDiscountAmount: string;
   lineTotal: string;
+  modifiers: LineModifier[];
+  note: string | null;
   kitchenSentAt: Date | null;
+  kitchenDoneAt: Date | null;
 };
 
 export type OrderPaymentView = {
@@ -75,11 +87,16 @@ export type OrderView = {
   id: number;
   branchId: number;
   invoiceNo: string;
-  orderType: "DINE_IN" | "TAKEAWAY";
+  orderType: OrderTypeKey;
+  tableId: number | null;
   tableNo: string | null;
+  customerId: number | null;
   customerName: string | null;
+  customerPhone: string | null;
+  deliveryAddress: string | null;
   note: string | null;
   status: string;
+  kitchenStatus: KitchenStatus;
   paymentStatus: string;
   cashierId: number;
   cashierName: string;
@@ -96,8 +113,10 @@ export type OrderView = {
   orderDiscountAmount: string;
   taxRate: string;
   taxAmount: string;
-  /** Takeaway packaging charge (0 for dine-in). */
+  /** Packaging (takeaway, delivery), service charge (dine-in) and delivery fee. */
   packagingCharge: string;
+  serviceCharge: string;
+  deliveryCharge: string;
   roundingAdjustment: string;
   total: string;
   paidAmount: string;
@@ -108,7 +127,8 @@ export type OrderView = {
 export type OpenOrderCard = {
   id: number;
   invoiceNo: string;
-  orderType: "DINE_IN" | "TAKEAWAY";
+  orderType: OrderTypeKey;
+  tableId: number | null;
   tableNo: string | null;
   customerName: string | null;
   status: string;
@@ -137,10 +157,15 @@ function toView(o: OrderWithView): OrderView {
     branchId: o.branchId,
     invoiceNo: o.invoiceNo,
     orderType: o.orderType,
+    tableId: o.tableId,
     tableNo: o.tableNo,
+    customerId: o.customerId,
     customerName: o.customerName,
+    customerPhone: o.customerPhone,
+    deliveryAddress: o.deliveryAddress,
     note: o.note,
     status: o.status,
+    kitchenStatus: o.kitchenStatus,
     paymentStatus: o.paymentStatus,
     cashierId: o.cashierId,
     cashierName: o.cashier.name,
@@ -164,7 +189,10 @@ function toView(o: OrderWithView): OrderView {
       campaignUnitDiscount: money(i.campaignUnitDiscount),
       campaignDiscountAmount: new Decimal(money(i.campaignUnitDiscount)).mul(i.quantity).toFixed(2),
       lineTotal: money(i.lineTotal),
+      modifiers: readModifiers(i.modifiers),
+      note: i.note,
       kitchenSentAt: i.kitchenSentAt,
+      kitchenDoneAt: i.kitchenDoneAt,
     })),
     subtotal: money(o.subtotal),
     itemDiscountTotal: money(o.itemDiscountTotal),
@@ -174,6 +202,8 @@ function toView(o: OrderWithView): OrderView {
     taxRate: money(o.taxRate),
     taxAmount: money(o.taxAmount),
     packagingCharge: money(o.packagingCharge),
+    serviceCharge: money(o.serviceCharge),
+    deliveryCharge: money(o.deliveryCharge),
     roundingAdjustment: money(o.roundingAdjustment),
     total: money(o.total),
     paidAmount: money(o.paidAmount),
@@ -200,7 +230,8 @@ export async function loadSettings(db: Db, branchId: number): Promise<ShopSettin
   return s;
 }
 
-export function pricingSettingsOf(s: ShopSettings): PricingSettings {
+/** `deliveryCharge` is the fee agreed for one order; without it the shop's usual fee applies. */
+export function pricingSettingsOf(s: ShopSettings, deliveryCharge?: string): PricingSettings {
   const step = s.totalRounding === 1 || s.totalRounding === 5 ? s.totalRounding : 0;
   return {
     taxEnabled: s.taxEnabled,
@@ -208,13 +239,21 @@ export function pricingSettingsOf(s: ShopSettings): PricingSettings {
     taxInclusive: s.taxInclusive,
     totalRounding: step,
     takeawayChargePerItem: s.takeawayChargePerItem.toFixed(2),
+    serviceChargeRate: s.serviceChargeRate.toFixed(2),
+    deliveryCharge: deliveryCharge ?? s.deliveryCharge.toFixed(2),
   };
 }
 
 /** computeTotals with PricingError mapped to a user-facing DomainError. */
-export function totalsOrThrow(lines: PricingLine[], discount: OrderDiscount, s: ShopSettings, orderType: PricingOrderType = "DINE_IN"): Totals {
+export function totalsOrThrow(
+  lines: PricingLine[],
+  discount: OrderDiscount,
+  s: ShopSettings,
+  orderType: PricingOrderType = "DINE_IN",
+  deliveryCharge?: string,
+): Totals {
   try {
-    return computeTotals(lines, discount, pricingSettingsOf(s), orderType);
+    return computeTotals(lines, discount, pricingSettingsOf(s, deliveryCharge), orderType);
   } catch (e) {
     if (e instanceof PricingError) {
       throw new DomainError(e.message, /discount/i.test(e.message) ? "discount" : undefined);
@@ -233,6 +272,8 @@ export function totalsData(t: Totals, s: ShopSettings) {
     taxRate: s.taxEnabled ? s.taxRate.toString() : "0",
     taxAmount: t.taxAmount,
     packagingCharge: t.packagingCharge,
+    serviceCharge: t.serviceCharge,
+    deliveryCharge: t.deliveryCharge,
     roundingAdjustment: t.roundingAdjustment,
     total: t.total,
   };
@@ -327,7 +368,13 @@ export async function lockOrder(tx: Tx, user: AuthUser, orderId: number, opts: {
 /** Re-prices an order from its stored lines with current settings and persists line + order totals. */
 async function recalc(
   tx: Tx,
-  order: { id: number; orderType: PricingOrderType; orderDiscountType: "NONE" | "PERCENT" | "FIXED"; orderDiscountValue: Prisma.Decimal },
+  order: {
+    id: number;
+    orderType: PricingOrderType;
+    orderDiscountType: "NONE" | "PERCENT" | "FIXED";
+    orderDiscountValue: Prisma.Decimal;
+    deliveryCharge: Prisma.Decimal;
+  },
   s: ShopSettings,
 ): Promise<Totals> {
   const items = await tx.orderItem.findMany({ where: { orderId: order.id }, orderBy: { id: "asc" } });
@@ -336,6 +383,7 @@ async function recalc(
     { type: order.orderDiscountType, value: money(order.orderDiscountValue) },
     s,
     order.orderType,
+    money(order.deliveryCharge),
   );
   for (const [k, i] of items.entries()) {
     if (money(i.lineTotal) !== totals.lines[k].lineTotal) {
@@ -355,7 +403,9 @@ type Snapshot = {
   categoryName: string;
   countsPieces: boolean;
   piecesPerUnit: number;
+  /** Size price, without add-ons. */
   unitPrice: string;
+  modifierGroups: MenuModifierGroup[];
 };
 
 /** Current DB snapshot per requested variant; unsellable ones are rejected by name. */
@@ -363,7 +413,7 @@ async function sellableSnapshots(tx: Tx, variantIds: number[]): Promise<Map<numb
   const ids = [...new Set(variantIds)];
   const rows = await tx.productVariant.findMany({
     where: { id: { in: ids }, ...sellableVariantWhere },
-    include: { product: { include: { category: true } } },
+    include: { product: { include: { category: true, modifierGroups: modifierGroupArgs } } },
   });
   const found = new Map(
     rows.map((v) => [
@@ -378,6 +428,7 @@ async function sellableSnapshots(tx: Tx, variantIds: number[]): Promise<Map<numb
         countsPieces: v.product.countsPieces,
         piecesPerUnit: v.piecesPerUnit,
         unitPrice: money(v.price),
+        modifierGroups: toMenuGroups(v.product.modifierGroups),
       },
     ]),
   );
@@ -392,10 +443,16 @@ async function sellableSnapshots(tx: Tx, variantIds: number[]): Promise<Map<numb
   return found;
 }
 
-type NewLine = Snapshot & { quantity: number; itemDiscount: string; campaignUnitDiscount: string };
+type NewLine = Omit<Snapshot, "modifierGroups"> & {
+  quantity: number;
+  itemDiscount: string;
+  campaignUnitDiscount: string;
+  modifiers: LineModifier[];
+  note: string | null;
+};
 
 /**
- * Mergeable = no item discount; merges same variant + same unit
+ * Mergeable = no item discount; merges same variant, add-ons, note and unit
  * price, up to 99, and never into a line already sent to the kitchen.
  */
 function mergeInto(
@@ -405,11 +462,14 @@ function mergeInto(
     unitPrice: string;
     campaignUnitDiscount: string;
     quantity: number;
+    modifiers: LineModifier[];
+    note: string | null;
     kitchenSentAt?: Date | null;
   }[],
   add: NewLine,
 ): boolean {
   if (isNonZero(add.itemDiscount)) return false;
+  const custom = customisationKey(add.modifiers, add.note);
   const target = lines.find(
     (l) =>
       !l.kitchenSentAt &&
@@ -417,6 +477,7 @@ function mergeInto(
       !isNonZero(l.itemDiscount) &&
       l.unitPrice === add.unitPrice &&
       l.campaignUnitDiscount === add.campaignUnitDiscount &&
+      customisationKey(l.modifiers, l.note) === custom &&
       l.quantity + add.quantity <= 99,
   );
   if (!target) return false;
@@ -431,14 +492,58 @@ function toNewLines(
   now: Date,
 ): NewLine[] {
   return items.map((it) => {
-    const snap = snaps.get(it.variantId)!;
+    const { modifierGroups, ...snap } = snaps.get(it.variantId)!;
+    const chosen = it.modifierIds ?? [];
+    const problem = modifierError(modifierGroups, chosen);
+    if (problem) throw new DomainError(`${snap.productName}: ${problem}`, "items");
+    const modifiers = chosenModifiers(modifierGroups, chosen);
+    const unitPrice = priceWithModifiers(snap.unitPrice, modifiers);
     return {
       ...snap,
+      unitPrice,
       quantity: it.quantity,
       itemDiscount: it.itemDiscount ?? "0",
-      campaignUnitDiscount: campaignUnitDiscount(campaigns, snap.productId, snap.unitPrice, now),
+      campaignUnitDiscount: campaignUnitDiscount(campaigns, snap.productId, unitPrice, now),
+      modifiers,
+      note: it.note ?? null,
     };
   });
+}
+
+/** Stored form of the chosen add-ons (null = none). */
+const modifiersJson = (m: LineModifier[]) => (m.length ? (m as Prisma.InputJsonValue) : Prisma.DbNull);
+
+/**
+ * Order columns for the type, table, customer and delivery details. The table
+ * must be an active one of this branch and the customer must be on file; their
+ * names are copied onto the order so its history survives later edits.
+ */
+async function resolveDetails(tx: Tx, user: AuthUser, d: OrderDetailsData, s: ShopSettings) {
+  let tableId: number | null = null;
+  let tableNo: string | null = null;
+  if (d.orderType === "DINE_IN") {
+    tableNo = d.tableNo ?? null;
+    if (d.tableId) {
+      const table = await tx.diningTable.findFirst({ where: { id: d.tableId, branchId: user.branchId, isActive: true } });
+      if (!table) throw new DomainError(TABLE_NOT_FOUND, "tableId");
+      tableId = table.id;
+      tableNo = table.name;
+    }
+  }
+  const customer = d.customerId ? await tx.customer.findFirst({ where: { id: d.customerId, branchId: user.branchId } }) : null;
+  if (d.customerId && !customer) throw new DomainError(CUSTOMER_NOT_FOUND, "customerId");
+  const delivery = d.orderType === "DELIVERY";
+  return {
+    orderType: d.orderType,
+    tableId,
+    tableNo,
+    customerId: customer?.id ?? null,
+    customerName: d.customerName ?? customer?.name ?? null,
+    customerPhone: d.customerPhone ?? customer?.phone ?? null,
+    deliveryAddress: delivery ? (d.deliveryAddress ?? null) : null,
+    deliveryCharge: delivery ? (d.deliveryCharge ?? money(s.deliveryCharge)) : "0.00",
+    note: d.note ?? null,
+  };
 }
 
 export function isUniqueViolation(e: unknown): boolean {
@@ -475,13 +580,8 @@ export async function placeOrder(db: Db, user: AuthUser, input: PlaceOrderInput,
   const run = () =>
     inTx(db, async (tx) => {
       const s = await loadSettings(tx, user.branchId);
-      if (s.requireRegisterSession) {
-        const shift = await tx.cashRegisterSession.findFirst({
-          where: { branchId: user.branchId, status: "OPEN" }, // one drawer per shop
-          select: { id: true },
-        });
-        if (!shift) throw new DomainError(OPEN_SHIFT_FIRST);
-      }
+      if (s.requireRegisterSession && !(await getOpenShift(tx, user))) throw new DomainError(OPEN_SHIFT_FIRST);
+      const details = await resolveDetails(tx, user, data, s);
       const snaps = await sellableSnapshots(
         tx,
         data.items.map((i) => i.variantId),
@@ -500,6 +600,7 @@ export async function placeOrder(db: Db, user: AuthUser, input: PlaceOrderInput,
         discount,
         s,
         data.orderType,
+        details.deliveryCharge,
       );
       await checkDiscount(tx, user, totals, {
         previousPercent: new Decimal(0),
@@ -515,10 +616,7 @@ export async function placeOrder(db: Db, user: AuthUser, input: PlaceOrderInput,
           cashierId: user.id,
           status: "PENDING",
           paymentStatus: "UNPAID",
-          orderType: data.orderType,
-          tableNo: data.tableNo ?? null,
-          customerName: data.customerName ?? null,
-          note: data.note ?? null,
+          ...details,
           orderDiscountType: discount.type,
           orderDiscountValue: discount.type === "NONE" ? "0" : discount.value,
           ...totalsData(totals, s),
@@ -538,12 +636,15 @@ export async function placeOrder(db: Db, user: AuthUser, input: PlaceOrderInput,
               itemDiscountAmount: totals.lines[k].itemDiscount,
               campaignUnitDiscount: l.campaignUnitDiscount,
               lineTotal: totals.lines[k].lineTotal,
+              modifiers: modifiersJson(l.modifiers),
+              note: l.note,
               createdAt: now,
             })),
           },
         },
         include: viewInclude,
       });
+      await moveStock(tx, { branchId: user.branchId, userId: user.id, type: "SALE", changes: stockChanges(lines, -1), orderId: created.id, now });
       return toView(created);
     });
 
@@ -627,12 +728,16 @@ async function addItemsTx(
       campaignUnitDiscount: money(i.campaignUnitDiscount),
       quantity: i.quantity,
       original: i.quantity,
+      modifiers: readModifiers(i.modifiers),
+      note: i.note,
       kitchenSentAt: i.kitchenSentAt,
     }));
+    // Once the kitchen has started, extra portions are new lines: a changed number on a ticket being cooked is easy to miss.
+    const mergeable = order.kitchenStatus === "NEW" ? existing : [];
     const fresh: NewLine[] = [];
     const now = new Date();
     const incoming = toNewLines(data, snaps, await posCampaigns(tx, user.branchId, now), now);
-    for (const l of incoming) if (!mergeInto(existing, l) && !mergeInto(fresh, l)) fresh.push(l);
+    for (const l of incoming) if (!mergeInto(mergeable, l) && !mergeInto(fresh, l)) fresh.push(l);
 
     for (const l of existing) {
       if (l.quantity !== l.original) await tx.orderItem.update({ where: { id: l.id }, data: { quantity: l.quantity } });
@@ -654,14 +759,43 @@ async function addItemsTx(
           itemDiscountAmount: l.itemDiscount,
           campaignUnitDiscount: l.campaignUnitDiscount,
           lineTotal: "0", // set by recalc
+          modifiers: modifiersJson(l.modifiers),
+          note: l.note,
         },
       });
     }
+    await moveStock(tx, { branchId: user.branchId, userId: user.id, type: "SALE", changes: stockChanges(incoming, -1), orderId: order.id, now });
+    await backToKitchen(tx, order);
     const totals = await recalc(tx, order, s);
     await checkDiscount(tx, user, totals, {
       previousPercent: storedPercent(order),
       setsDiscount: incoming.some((l) => isNonZero(l.itemDiscount)),
     });
+    return readOrderView(tx, order.id);
+  });
+}
+
+/** New work on an order the kitchen had finished puts it back on the display. */
+async function backToKitchen(tx: Tx, order: { id: number; kitchenStatus: KitchenStatus }): Promise<void> {
+  if (order.kitchenStatus === "READY" || order.kitchenStatus === "DONE") {
+    await tx.order.update({ where: { id: order.id }, data: { kitchenStatus: "NEW" } });
+  }
+}
+
+/**
+ * Changes the type, table, customer, delivery details or note of an open order
+ * (moving tables, "make it takeaway") and re-prices it, since charges depend on
+ * the order type.
+ */
+export async function updateOrderDetails(db: Db, user: AuthUser, orderId: number, input: OrderDetailsInput): Promise<OrderView> {
+  assertPermission(user, "pos.sell");
+  const data = orderDetailsInput.parse(input);
+  return inTx(db, async (tx) => {
+    const order = await lockOrder(tx, user, orderId);
+    const s = await loadSettings(tx, user.branchId);
+    const details = await resolveDetails(tx, user, data, s);
+    const updated = await tx.order.update({ where: { id: order.id }, data: details });
+    await recalc(tx, updated, s);
     return readOrderView(tx, order.id);
   });
 }
@@ -714,8 +848,18 @@ export async function updateItem(
     };
     await tx.orderItem.update({
       where: { id: item.id },
-      data: { quantity: after.quantity, itemDiscountAmount: after.itemDiscount },
+      data: {
+        quantity: after.quantity,
+        itemDiscountAmount: after.itemDiscount,
+        ...(after.quantity > before.quantity ? { kitchenDoneAt: null } : {}),
+      },
     });
+    const added = after.quantity - before.quantity;
+    if (added !== 0) {
+      const changes = stockChanges([{ variantId: item.variantId, quantity: added }], -1);
+      await moveStock(tx, { branchId: user.branchId, userId: user.id, type: added > 0 ? "SALE" : "RETURN", changes, orderId: order.id });
+    }
+    if (added > 0) await backToKitchen(tx, order);
     const totals = await recalc(tx, order, s);
     await checkDiscount(tx, user, totals, {
       previousPercent: storedPercent(order),
@@ -738,11 +882,15 @@ export async function removeItem(db: Db, user: AuthUser, orderId: number, itemId
     }
     const s = await loadSettings(tx, user.branchId);
     await tx.orderItem.delete({ where: { id: item.id } });
+    await moveStock(tx, { branchId: user.branchId, userId: user.id, type: "RETURN", changes: stockChanges([item], 1), orderId: order.id });
     const totals = await recalc(tx, order, s);
     await checkDiscount(tx, user, totals, { previousPercent: storedPercent(order), setsDiscount: false });
     return readOrderView(tx, order.id);
   });
 }
+
+/** What a status set at the till means for the kitchen display. */
+const KITCHEN_OF: Record<OpenOrderStatus, KitchenStatus> = { PENDING: "NEW", PREPARING: "PREPARING", READY: "READY", SERVED: "DONE" };
 
 /** Kitchen/service progress of an open order. */
 export async function setOrderStatus(db: Db, user: AuthUser, orderId: number, status: OpenOrderStatus): Promise<OrderView> {
@@ -752,7 +900,7 @@ export async function setOrderStatus(db: Db, user: AuthUser, orderId: number, st
     const order = await lockOrder(tx, user, orderId);
     if (isBackwardStatus(order.status, next)) throw new DomainError(ORDER_STATUS_BACKWARDS);
     if (order.status !== next) {
-      await tx.order.update({ where: { id: order.id }, data: { status: next } });
+      await tx.order.update({ where: { id: order.id }, data: { status: next, kitchenStatus: KITCHEN_OF[next] } });
     }
     return readOrderView(tx, order.id);
   });
@@ -775,6 +923,8 @@ export async function cancelOrder(
   const data = cancelOrderInput.parse(input);
   return inTx(db, async (tx) => {
     const order = await lockOrder(tx, user, orderId);
+    if (order.status !== "PENDING") assertPermission(user, "orders.cancel");
+    await moveStock(tx, { branchId: user.branchId, userId: user.id, type: "RETURN", changes: stockChanges(order.items, 1), orderId: order.id, now });
     if (order.status === "PENDING") {
       const before = await readOrderView(tx, order.id);
       // Kitchen tickets of the order are removed with it; items cascade.
@@ -782,7 +932,6 @@ export async function cancelOrder(
       await tx.order.delete({ where: { id: order.id } });
       return { ...before, status: "CANCELLED" };
     }
-    assertPermission(user, "orders.cancel");
     await tx.order.update({
       where: { id: order.id },
       data: { status: "CANCELLED", cancelledAt: now, cancelledById: user.id, cancelReason: data.reason || null },
@@ -803,6 +952,7 @@ export async function listOpenOrders(db: Db, user: AuthUser): Promise<OpenOrderC
     id: o.id,
     invoiceNo: o.invoiceNo,
     orderType: o.orderType,
+    tableId: o.tableId,
     tableNo: o.tableNo,
     customerName: o.customerName,
     status: o.status,
@@ -815,7 +965,7 @@ export async function listOpenOrders(db: Db, user: AuthUser): Promise<OpenOrderC
 
 /** An order of the user's branch (any state), or null. */
 export async function getOrder(db: Db, user: AuthUser, id: number): Promise<OrderView | null> {
-  assertPermission(user, "pos.sell");
+  assertAnyPermission(user, ["pos.sell", "orders.view_all"]);
   if (!Number.isInteger(id) || id <= 0) return null;
   const o = await db.order.findFirst({ where: { id, branchId: user.branchId }, include: viewInclude });
   return o ? toView(o) : null;

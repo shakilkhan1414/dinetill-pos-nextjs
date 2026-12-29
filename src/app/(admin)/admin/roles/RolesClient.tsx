@@ -2,12 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
-import Paper from "@mui/material/Paper";
-import Snackbar from "@mui/material/Snackbar";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { Lock, Pencil, Plus, ShieldCheck, Trash2, Eye } from "lucide-react";
@@ -16,45 +12,39 @@ import PageHeader from "@/components/admin/PageHeader";
 import { PERMISSIONS, type PermissionKey } from "@/lib/rbac/permissions";
 import { roleLabel } from "@/lib/rbac/role-label";
 import type { RoleRow } from "@/server/roles/roles";
-import { brand } from "@/theme/theme";
+import { ui } from "@/theme/tokens";
+import Badge from "@/components/ui/Badge";
+import { useToast } from "@/components/ui/Toast";
+import { callAction } from "@/lib/call-action";
 import { deleteRoleAction } from "./actions";
 import RoleDialog from "./RoleDialog";
 
-type Toast = { severity: "success" | "error"; message: string };
-
 const displayName = (r: RoleRow) => (r.isSystem ? roleLabel(r.name) : r.name);
 
-/** Roles page: one card per role; edit opens RoleDialog, custom roles can be deleted when unused. */
-/** `grantable`: keys the actor may add to a role (null = all, Super Admin). */
+/** One card per role; custom roles can be deleted when unused. `grantable`: keys the actor may add to a role (null = all). */
 export default function RolesClient({ roles, grantable }: { roles: RoleRow[]; grantable: PermissionKey[] | null }) {
   const router = useRouter();
   const [editing, setEditing] = useState<RoleRow | "new" | null>(null);
   const [deleting, setDeleting] = useState<RoleRow | null>(null);
   const [pending, startTransition] = useTransition();
-  const [toast, setToast] = useState<Toast | null>(null);
+  const toast = useToast();
 
   const confirmDelete = () => {
     const role = deleting;
     if (!role) return;
     startTransition(async () => {
-      let r;
-      try {
-        r = await deleteRoleAction({ id: role.id });
-      } catch {
-        r = { ok: false as const, error: "Could not reach the server. Please try again." };
-      }
+      const r = await callAction(() => deleteRoleAction({ id: role.id }));
       setDeleting(null);
       if (r.ok) {
-        setToast({ severity: "success", message: `Role “${displayName(role)}” deleted` });
+        toast({ severity: "success", message: `Role “${displayName(role)}” deleted` });
         router.refresh();
-      } else setToast({ severity: "error", message: r.error });
+      } else toast({ severity: "error", message: r.error });
     });
   };
 
   return (
-    <Box sx={{ maxWidth: 1180 }}>
+    <>
       <PageHeader
-        overline="Settings"
         title="Roles & permissions"
         description="Decide what each role may do. Changes apply to signed-in users within a minute."
         actions={
@@ -66,16 +56,16 @@ export default function RolesClient({ roles, grantable }: { roles: RoleRow[]; gr
 
       <Box sx={{ display: "grid", gap: 1.5 }}>
         {roles.map((r) => (
-          <Paper key={r.id} variant="outlined" sx={{ borderRadius: "14px", p: { xs: 2, md: 2.5 }, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 2 }}>
-            <Box sx={{ color: r.readOnly ? brand.red : brand.muted, display: "grid", placeItems: "center" }} aria-hidden>
+          <Box key={r.id} sx={{ borderRadius: "14px", border: `1px solid ${ui.line}`, bgcolor: ui.surface, p: { xs: 2, md: 2.25 }, display: "flex", flexWrap: "wrap", alignItems: "center", gap: 2 }}>
+            <Box sx={{ color: r.readOnly ? ui.primary : ui.muted, display: "grid", placeItems: "center" }} aria-hidden>
               {r.readOnly ? <Lock size={22} /> : <ShieldCheck size={22} />}
             </Box>
             <Box sx={{ flex: "1 1 280px", minWidth: 0 }}>
               <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
-                <Typography sx={{ fontWeight: 800, fontSize: 18 }}>{displayName(r)}</Typography>
-                {r.isSystem ? <Chip size="small" label="Built-in" variant="outlined" /> : null}
-                {r.readOnly ? <Chip size="small" label="Read-only" color="primary" /> : null}
-                {r.isOwn ? <Chip size="small" label="Your role" sx={{ bgcolor: brand.creamDeep }} /> : null}
+                <Typography sx={{ fontWeight: 700, fontSize: 18 }}>{displayName(r)}</Typography>
+                {r.isSystem ? <Badge>Built-in</Badge> : null}
+                {r.readOnly ? <Badge tone="primary">All back office access</Badge> : null}
+                {r.isOwn ? <Badge tone="info">Your role</Badge> : null}
               </Box>
               {r.description ? (
                 <Typography variant="body2" sx={{ color: "text.secondary", mt: 0.25 }}>
@@ -85,13 +75,13 @@ export default function RolesClient({ roles, grantable }: { roles: RoleRow[]; gr
             </Box>
             <Box sx={{ display: "flex", gap: 3, color: "text.secondary" }}>
               <Typography variant="body2">
-                <Box component="span" sx={{ fontWeight: 800, color: "text.primary", fontVariantNumeric: "tabular-nums" }}>
+                <Box component="span" sx={{ fontWeight: 700, color: "text.primary", fontVariantNumeric: "tabular-nums" }}>
                   {r.permissionKeys.length}
                 </Box>
-                /{PERMISSIONS.length} permissions
+                {" "}of {PERMISSIONS.length} permissions
               </Typography>
               <Typography variant="body2">
-                <Box component="span" sx={{ fontWeight: 800, color: "text.primary", fontVariantNumeric: "tabular-nums" }}>
+                <Box component="span" sx={{ fontWeight: 700, color: "text.primary", fontVariantNumeric: "tabular-nums" }}>
                   {r.userCount}
                 </Box>{" "}
                 account{r.userCount === 1 ? "" : "s"}
@@ -124,7 +114,7 @@ export default function RolesClient({ roles, grantable }: { roles: RoleRow[]; gr
                 </Tooltip>
               )}
             </Box>
-          </Paper>
+          </Box>
         ))}
       </Box>
 
@@ -135,7 +125,7 @@ export default function RolesClient({ roles, grantable }: { roles: RoleRow[]; gr
           onClose={() => setEditing(null)}
           onSaved={(row, created) => {
             setEditing(null);
-            setToast({ severity: "success", message: created ? `Role “${row.name}” created` : `Role “${displayName(row)}” saved` });
+            toast({ severity: "success", message: created ? `Role “${row.name}” created` : `Role “${displayName(row)}” saved` });
             router.refresh();
           }}
         />
@@ -143,27 +133,14 @@ export default function RolesClient({ roles, grantable }: { roles: RoleRow[]; gr
 
       <ConfirmDialog
         open={deleting !== null}
-        title="Delete role?"
-        message={deleting ? `“${displayName(deleting)}” will be removed. This cannot be undone.` : ""}
+        title={deleting ? `Delete ${displayName(deleting)}?` : ""}
+        message="This can't be undone."
         confirmLabel="Delete"
         tone="danger"
         loading={pending}
         onConfirm={confirmDelete}
         onClose={() => setDeleting(null)}
       />
-
-      <Snackbar
-        open={toast !== null}
-        autoHideDuration={4000}
-        onClose={(_, reason) => reason !== "clickaway" && setToast(null)}
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-      >
-        {toast ? (
-          <Alert severity={toast.severity} variant="filled" onClose={() => setToast(null)} sx={{ width: "100%" }}>
-            {toast.message}
-          </Alert>
-        ) : undefined}
-      </Snackbar>
-    </Box>
+    </>
   );
 }

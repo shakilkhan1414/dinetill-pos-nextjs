@@ -102,5 +102,5 @@ export const employeeInput = z.object({ ...employeeFields, account: accountInput
 export type EmployeeInput = z.input<typeof employeeInput>;
 export type EmployeeUpdateInput = z.input<typeof employeeUpdateInput>;
 
-export const ROLE_LABEL: Record<string, string> = { SUPER_ADMIN: "Super admin", MANAGER: "Manager", CASHIER: "Cashier" };
+export const ROLE_LABEL: Record<string, string> = { SUPER_ADMIN: "Super admin", MANAGER: "Manager", CASHIER: "Cashier", KITCHEN: "Kitchen" };
 export const roleLabel = (name: string) => ROLE_LABEL[name] ?? name;

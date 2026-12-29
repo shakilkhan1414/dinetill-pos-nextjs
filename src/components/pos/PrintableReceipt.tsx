@@ -6,11 +6,11 @@ import Button from "@mui/material/Button";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
+import DialogTitle from "@mui/material/DialogTitle";
 import CircularProgress from "@mui/material/CircularProgress";
-import Typography from "@mui/material/Typography";
 import { Printer } from "lucide-react";
-import { htmlFontSizeMm, layout, RECEIPT_LOGO_URL, type LaidOutLine, type Line } from "@/lib/receipt";
-import { brand } from "@/theme/theme";
+import { htmlFontSizeMm, layout, type LaidOutLine, type Line } from "@/lib/receipt";
+import { ui } from "@/theme/tokens";
 
 const MONO = 'ui-monospace, "Cascadia Mono", "Segoe UI Mono", Menlo, Consolas, monospace';
 
@@ -41,7 +41,7 @@ function Out({ line }: { line: LaidOutLine }) {
     return (
       <div style={{ display: "flex", justifyContent: "center", marginBottom: "1mm" }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={RECEIPT_LOGO_URL} alt="" style={{ display: "block", margin: "0 auto", maxWidth: "50%", maxHeight: "11mm", objectFit: "contain" }} />
+        <img src={line.src} alt="" style={{ display: "block", margin: "0 auto", maxWidth: "50%", maxHeight: "11mm", objectFit: "contain" }} />
       </div>
     );
   }
@@ -59,7 +59,7 @@ function Rows({ rows, paper }: { rows: Line[]; paper: Paper }) {
   );
 }
 
-/** On-screen paper preview at the printer's width and columns. */
+/** On-screen paper preview (white in both colour modes, like the paper) at the printer's width and columns. */
 export function ReceiptPaper({ rows, label, paper = DEFAULT_PAPER }: { rows: Line[]; label: string; paper?: Paper }) {
   return (
     <Box
@@ -78,7 +78,7 @@ export function ReceiptPaper({ rows, label, paper = DEFAULT_PAPER }: { rows: Lin
         fontSize: `${htmlFontSizeMm(paper.paperWidthMm, paper.charsPerLine)}mm`,
         lineHeight: 1.35,
         fontVariantNumeric: "tabular-nums",
-        boxShadow: "0 1px 2px rgba(43,37,35,0.08), 0 12px 30px rgba(43,37,35,0.14)",
+        boxShadow: ui.shadowMd,
         borderRadius: "4px",
       }}
     >
@@ -117,19 +117,12 @@ export function ReceiptDialog({
       maxWidth="xs"
       fullWidth
       aria-labelledby="receipt-preview-title"
-      slotProps={{ paper: { sx: { borderRadius: "22px", bgcolor: brand.creamDeep } } }}
     >
-      <Typography
-        id="receipt-preview-title"
-        component="h2"
-        sx={{ px: 3, pt: 2.5, fontFamily: "var(--font-display), Georgia, serif", fontSize: 22, fontWeight: 600 }}
-      >
-        {title}
-      </Typography>
-      <DialogContent sx={{ py: 2 }}>{rows ? <ReceiptPaper rows={rows} label={title} paper={paper} /> : null}</DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
+      <DialogTitle id="receipt-preview-title">{title}</DialogTitle>
+      <DialogContent sx={{ bgcolor: ui.sunken, "&&": { pt: 2.5, pb: 2.5 } }}>{rows ? <ReceiptPaper rows={rows} label={title} paper={paper} /> : null}</DialogContent>
+      <DialogActions sx={{ pt: 2 }}>
         {extraActions}
-        <Button onClick={onClose} sx={{ minHeight: 44 }}>
+        <Button onClick={onClose}>
           Close
         </Button>
         {onPrint ? (
@@ -138,7 +131,6 @@ export function ReceiptDialog({
             onClick={onPrint}
             disabled={printing}
             startIcon={printing ? <CircularProgress size={16} sx={{ color: "inherit" }} /> : <Printer size={18} />}
-            sx={{ minHeight: 44, px: 2.5 }}
           >
             {printing ? "Printing…" : printLabel}
           </Button>

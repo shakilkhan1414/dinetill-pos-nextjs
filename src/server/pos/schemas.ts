@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isPhone, normalisePhone } from "@/lib/phone";
 
 /** Zod inputs for the POS services (shared by server actions and the client cart). */
 
@@ -31,6 +32,10 @@ export const cartItemInput = z.object({
   variantId: idSchema,
   quantity: quantitySchema,
   itemDiscount: money("Item discount").optional(),
+  /** Chosen add-on options. */
+  modifierIds: z.array(idSchema).max(30, "Too many add-ons").optional(),
+  /** Request for the kitchen, e.g. "no onion". */
+  note: optionalText(200, "Item note"),
 });
 export type CartItemInput = z.input<typeof cartItemInput>;
 
@@ -54,17 +59,46 @@ export const addItemsInput = z.object({
   items: cartItemsInput,
   requestKey: requestKeySchema.optional(),
 });
-export type AddItemsInput = z.input<typeof addItemsInput>;
 
-export const placeOrderInput = z.object({
-  idempotencyKey: z.uuid("Invalid request key"),
-  orderType: z.enum(["DINE_IN", "TAKEAWAY"]),
+export const ORDER_TYPES = ["DINE_IN", "TAKEAWAY", "DELIVERY"] as const;
+export type OrderTypeKey = (typeof ORDER_TYPES)[number];
+export const ORDER_TYPE_LABELS: Record<OrderTypeKey, string> = { DINE_IN: "Dine-in", TAKEAWAY: "Takeaway", DELIVERY: "Delivery" };
+
+/** Who and where an order is for: asked when it is placed, and editable while it is open. */
+const orderDetailsShape = {
+  orderType: z.enum(ORDER_TYPES),
+  /** Table from the floor plan (dine-in). `tableNo` is the free-text alternative. */
+  tableId: idSchema.nullable().optional(),
   tableNo: optionalText(20, "Table"),
+  customerId: idSchema.nullable().optional(),
   customerName: optionalText(100, "Customer name"),
+  customerPhone: optionalText(30, "Phone")
+    .transform((s) => (s === undefined ? undefined : normalisePhone(s)))
+    .refine((s) => s === undefined || isPhone(s), "Enter a valid phone number"),
+  deliveryAddress: optionalText(500, "Delivery address"),
+  /** Omitted → the shop's usual fee. */
+  deliveryCharge: money("Delivery charge").optional(),
   note: optionalText(500, "Note"),
-  items: cartItemsInput,
-  orderDiscount: orderDiscountInput.optional(),
-});
+};
+
+const checkDelivery = (d: { orderType: OrderTypeKey; deliveryAddress?: string; customerPhone?: string }, ctx: z.RefinementCtx) => {
+  if (d.orderType !== "DELIVERY") return;
+  if (!d.customerPhone) ctx.addIssue({ code: "custom", path: ["customerPhone"], message: "Phone is required for delivery" });
+  if (!d.deliveryAddress) ctx.addIssue({ code: "custom", path: ["deliveryAddress"], message: "Address is required for delivery" });
+};
+
+export const orderDetailsInput = z.object(orderDetailsShape).superRefine(checkDelivery);
+export type OrderDetailsInput = z.input<typeof orderDetailsInput>;
+export type OrderDetailsData = z.output<typeof orderDetailsInput>;
+
+export const placeOrderInput = z
+  .object({
+    idempotencyKey: z.uuid("Invalid request key"),
+    ...orderDetailsShape,
+    items: cartItemsInput,
+    orderDiscount: orderDiscountInput.optional(),
+  })
+  .superRefine(checkDelivery);
 export type PlaceOrderInput = z.input<typeof placeOrderInput>;
 
 export const updateItemInput = z
@@ -104,16 +138,16 @@ export type OpenShiftInput = z.input<typeof openShiftInput>;
 export const ORDER_NOT_FOUND = "Order not found";
 export const ORDER_CLOSED = "This order is already closed";
 export const REQUEST_KEY_REUSED = "This request was already used for another order";
-export const OPEN_SHIFT_FIRST = "Open your shift first";
-export const SHIFT_ALREADY_OPEN = "You already have an open shift";
-export const REGISTER_NOT_FOUND = "Register not found";
+export const OPEN_SHIFT_FIRST = "Start your day at the till first";
+export const REGISTER_NOT_FOUND = "Till not found";
+export const TABLE_NOT_FOUND = "This table is no longer available";
+export const CUSTOMER_NOT_FOUND = "This customer is no longer on file";
 
 export const tenderInput = z.object({
   method: z.enum(["CASH", "CARD", "BKASH", "NAGAD", "ROCKET"]),
   amount: money("Amount"),
   reference: optionalText(100, "Reference"),
 });
-export type TenderInputData = z.input<typeof tenderInput>;
 
 export const payOrderInput = z.object({
   orderId: idSchema,

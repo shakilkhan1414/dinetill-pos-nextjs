@@ -1,6 +1,5 @@
 "use client";
 
-import DateField from "@/components/ui/DateField";
 import { useEffect, useId, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -22,13 +21,14 @@ import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { FileText, Paperclip, Trash2 } from "lucide-react";
+import DateField from "@/components/ui/DateField";
 import { paymentLabel } from "@/components/dashboard/chart-utils";
 import { newIdempotencyKey } from "@/components/pos/cart-store";
-import type { ActionResult } from "@/server/action";
 import type { ExpenseCategoryRow } from "@/server/expenses/categories";
 import type { ExpenseView } from "@/server/expenses/expenses";
 import { EXPENSE_PAYMENT_METHODS, expenseFormInput } from "@/server/expenses/schemas";
-import { brand } from "@/theme/theme";
+import { ui } from "@/theme/tokens";
+import { callAction } from "@/lib/call-action";
 import { createExpenseAction, updateExpenseAction } from "./actions";
 
 type FormIn = z.input<typeof expenseFormInput>;
@@ -105,8 +105,8 @@ function ReceiptField({
             height: 72,
             flexShrink: 0,
             borderRadius: "14px",
-            border: `1px dashed ${shownError ? brand.red : brand.line}`,
-            bgcolor: brand.creamDeep,
+            border: `1px dashed ${shownError ? ui.primary : ui.line}`,
+            bgcolor: ui.sunken,
             display: "grid",
             placeItems: "center",
             overflow: "hidden",
@@ -122,7 +122,7 @@ function ReceiptField({
             <Chip
               size="small"
               icon={<FileText size={14} />}
-              label={isPdfUrl(current) ? "PDF receipt — open" : "Image receipt — open"}
+              label={isPdfUrl(current) ? "PDF receipt (open)" : "Image receipt (open)"}
               component="a"
               href={current}
               target="_blank"
@@ -235,12 +235,7 @@ export default function ExpenseForm({ editing, categories, openShift, today, onC
     if (receipt.file) fd.set("receipt", receipt.file);
     else if (receipt.remove) fd.set("removeReceipt", "true");
     startTransition(async () => {
-      let result: ActionResult<ExpenseView>;
-      try {
-        result = editing ? await updateExpenseAction(fd) : await createExpenseAction(fd);
-      } catch {
-        result = { ok: false, error: "Could not reach the server. Please try again." };
-      }
+      const result = await callAction(() => (editing ? updateExpenseAction(fd) : createExpenseAction(fd)));
       if (result.ok) return onSaved(result.data, !editing);
       const fe = result.fieldErrors ?? {};
       for (const f of FIELDS) if (fe[f] && f !== "attachment") setError(f, { message: fe[f] });
@@ -252,14 +247,14 @@ export default function ExpenseForm({ editing, categories, openShift, today, onC
   return (
     <Dialog open onClose={pending ? undefined : onClose} maxWidth="sm" fullWidth aria-labelledby="expense-dialog-title">
       <Box component="form" noValidate onSubmit={submit}>
-        <DialogTitle id="expense-dialog-title" sx={{ fontWeight: 700 }}>
+        <DialogTitle id="expense-dialog-title">
           {editing ? `Edit expense #${editing.id}` : "Add expense"}
         </DialogTitle>
         <DialogContent sx={{ display: "grid", gap: 2.5, pt: "8px !important" }}>
           {formError ? <Alert severity="error">{formError}</Alert> : null}
           {locked ? (
             <Alert severity="info">
-              Paid from {editing?.register?.status === "CLOSED" ? "a closed shift" : `${editing?.register?.cashierName}'s open shift`} — the
+              Paid from {editing?.register?.status === "CLOSED" ? "a closed day" : `${editing?.register?.cashierName}'s open day`} — the
               amount{closedShift ? ", date" : ""} and register payment can&apos;t change. To correct the cash, record a register deposit.
             </Alert>
           ) : null}
@@ -354,15 +349,15 @@ export default function ExpenseForm({ editing, categories, openShift, today, onC
                         disabled={pending || locked || (!field.value && !canUseRegister)}
                       />
                     }
-                    label="Paid from the cash register"
+                    label="Paid from the till"
                   />
                   <FormHelperText error={!!errors.paidFromRegister} sx={{ mx: 0, mt: -0.5 }}>
                     {errors.paidFromRegister?.message ??
                       (method !== "CASH"
-                        ? "Only cash can come out of the register."
+                        ? "Only cash can come out of the till."
                         : bookedHere || openShift
-                          ? `Taken from your open shift${openShift ? ` on ${openShift.registerName}` : ""}; it lowers the cash expected at close.`
-                          : "Open your shift on the POS first to pay from the register.")}
+                          ? `Comes out of ${openShift?.registerName ?? "the till"}, so less cash is expected there at the end of the day.`
+                          : "Start your day at the till first to pay from it.")}
                   </FormHelperText>
                 </Box>
               )}
@@ -389,7 +384,7 @@ export default function ExpenseForm({ editing, categories, openShift, today, onC
             disabled={pending}
           />
         </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2.5 }}>
+        <DialogActions>
           <Button onClick={onClose} disabled={pending} color="inherit">
             Cancel
           </Button>

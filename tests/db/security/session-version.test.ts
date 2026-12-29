@@ -149,12 +149,12 @@ describe("session versioning (RF1)", { timeout: 60_000 }, () => {
     const e = await newEmployee("MANAGER");
     const s = await signIn(e.username);
     const adminSession = await signIn("admin", "Admin@12345");
-    await updateRole(prisma, admin, roles.MANAGER, { permissionKeys: [...ROLE_PERMISSIONS.MANAGER] });
+    await updateRole(prisma, admin, roles.MANAGER, { permissionKeys: [...ROLE_PERMISSIONS.MANAGER, "settings.manage"] });
     expect(await live(s)).toBeNull();
     expect(await live(adminSession)).not.toBeNull();
     // A description-only edit does not revoke.
     const s2 = await signIn(e.username);
-    await updateRole(prisma, admin, roles.MANAGER, { permissionKeys: [...ROLE_PERMISSIONS.MANAGER], description: "Edited" });
+    await updateRole(prisma, admin, roles.MANAGER, { permissionKeys: [...ROLE_PERMISSIONS.MANAGER, "settings.manage"], description: "Edited" });
     expect(await live(s2)).not.toBeNull();
     await updateRole(prisma, admin, roles.MANAGER, { permissionKeys: [...ROLE_PERMISSIONS.MANAGER] });
     expect(await live(s2)).toBeNull();

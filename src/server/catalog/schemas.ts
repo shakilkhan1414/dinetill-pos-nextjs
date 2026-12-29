@@ -35,7 +35,6 @@ export const categoryInput = z.object({
 });
 
 export type CategoryInput = z.input<typeof categoryInput>;
-export type CategoryData = z.output<typeof categoryInput>;
 
 export const idSchema = z.number().int().positive();
 
@@ -95,7 +94,7 @@ export const variantInput = z.object({
   sortOrder,
 });
 
-export const VARIANT_NAME_DUPLICATE = "Variant names must be unique";
+export const VARIANT_NAME_DUPLICATE = "Size names must be unique";
 export const SKU_DUPLICATE = "This SKU is already in use";
 
 export const productInput = z
@@ -112,7 +111,9 @@ export const productInput = z
     isAvailable: z.boolean(),
     prepNote: optionalText(500, "Prep note"),
     sortOrder,
-    variants: z.array(variantInput).min(1, "Add at least one variant").max(30, "At most 30 variants"),
+    /** Add-on groups asked when it is ordered, in this order. Omitted → unchanged on update. */
+    modifierGroupIds: z.array(z.number().int().positive()).max(12, "At most 12 add-on groups").optional(),
+    variants: z.array(variantInput).min(1, "Add at least one size").max(30, "At most 30 sizes"),
   })
   .superRefine((p, ctx) => {
     const names = new Set<string>();
@@ -133,6 +134,43 @@ export type VariantInput = z.input<typeof variantInput>;
 export type VariantData = z.output<typeof variantInput>;
 export type ProductInput = z.input<typeof productInput>;
 export type ProductData = z.output<typeof productInput>;
+
+/* ---------------------------------------------------------------- add-ons */
+
+export const modifierGroupInput = z
+  .object({
+    name: cleanName(2, 60),
+    minSelect: z.number({ error: "Minimum must be a number" }).int("Minimum must be a whole number").min(0, "Minimum must be 0 or more").max(20, "Minimum must be 20 or less"),
+    maxSelect: z.number({ error: "Maximum must be a number" }).int("Maximum must be a whole number").min(1, "Maximum must be at least 1").max(20, "Maximum must be 20 or less"),
+    sortOrder,
+    isActive: z.boolean(),
+    options: z
+      .array(
+        z.object({
+          id: z.number().int().positive().optional(),
+          name: cleanName(1, 60, "Option"),
+          price: money("Price").refine((s) => !MONEY_RE.test(s) || new Decimal(s).lte(PRICE_MAX), { message: `Price must be at most ${PRICE_MAX}` }),
+          isActive: z.boolean(),
+        }),
+      )
+      .min(1, "Add at least one option")
+      .max(30, "At most 30 options"),
+  })
+  .superRefine((g, ctx) => {
+    if (g.maxSelect < g.minSelect) ctx.addIssue({ code: "custom", path: ["maxSelect"], message: "Maximum can't be less than the minimum" });
+    if (g.minSelect > g.options.length) ctx.addIssue({ code: "custom", path: ["minSelect"], message: "There aren't that many options" });
+    const seen = new Set<string>();
+    g.options.forEach((o, i) => {
+      const n = o.name.toLowerCase();
+      if (seen.has(n)) ctx.addIssue({ code: "custom", path: ["options", i, "name"], message: "Option names must be unique" });
+      seen.add(n);
+    });
+  });
+export type ModifierGroupInput = z.input<typeof modifierGroupInput>;
+
+export const GROUP_NAME_TAKEN = "An add-on group with this name already exists";
+export const GROUP_NOT_FOUND = "Add-on group not found";
+export const GROUP_STALE = "This add-on group has changed. Refresh and try again.";
 
 export const PRODUCT_NAME_TAKEN = "A product with this name already exists";
 export const PRODUCT_NOT_FOUND = "Product not found";

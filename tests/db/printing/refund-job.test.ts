@@ -6,6 +6,7 @@ import { ForbiddenError, loadAuthUser } from "@/lib/rbac/check";
 import { DomainError } from "@/server/errors";
 import { createPrintJob, reportPrintJob, type PrintJobTicket } from "@/server/printing/jobs";
 import { REFUND_NOT_FOUND } from "@/server/printing/schemas";
+import { getPrinterStatus } from "@/server/printing/status";
 import { createFixtures } from "../fixtures/orders";
 
 /*
@@ -36,9 +37,7 @@ async function rejection(p: Promise<unknown>): Promise<unknown> {
 }
 
 beforeAll(async () => {
-  const m = (await loadAuthUser(await fx.userId("manager"), prisma))!;
-  // Managers do not sell by default; printing a slip needs both permissions.
-  manager = { ...m, permissions: [...new Set([...m.permissions, "pos.sell" as const])] };
+  manager = (await loadAuthUser(await fx.userId("manager"), prisma))!;
   cashier = (await loadAuthUser(await fx.userId("cashier"), prisma))!;
   const printer = await prisma.printer.create({
     data: { branchId: manager.branchId, name: `Refund slips ${TOKEN}`, paperWidthMm: 58, charsPerLine: 32 },
@@ -124,12 +123,13 @@ describe("createPrintJob — REFUND", () => {
     expect(await rejection(createPrintJob(prisma, cashier, { kind: "REFUND", refundId, printerId }))).toBeInstanceOf(ForbiddenError);
   });
 
-  it("needs both orders.refund and pos.sell", async () => {
-    const refundOnly = { ...manager, permissions: manager.permissions.filter((p) => p !== "pos.sell") };
-    expect(refundOnly.permissions).toContain("orders.refund");
-    expect(await rejection(createPrintJob(prisma, refundOnly, { kind: "REFUND", refundId, printerId }))).toBeInstanceOf(ForbiddenError);
-    expect(manager.permissions).toEqual(expect.arrayContaining(["orders.refund", "pos.sell"]));
-    expect(await rejection(createPrintJob(prisma, manager, { kind: "REFUND", refundId, printerId }))).toBeNull();
+  it("managers, who do not sell, can print slips, reprints and bills but not first receipts or kitchen tickets", async () => {
+    expect(manager.permissions).not.toContain("pos.sell");
+    expect(await rejection(createPrintJob(prisma, manager, { kind: "REPRINT", orderId, printerId }))).toBeNull();
+    expect(await rejection(createPrintJob(prisma, manager, { kind: "BILL", orderId, printerId }))).toBeInstanceOf(DomainError); // paid already, but allowed to ask
+    expect(await rejection(createPrintJob(prisma, manager, { kind: "RECEIPT", orderId, printerId }))).toBeInstanceOf(ForbiddenError);
+    expect(await rejection(createPrintJob(prisma, manager, { kind: "KITCHEN", orderId, printerId }))).toBeInstanceOf(ForbiddenError);
+    expect((await getPrinterStatus(prisma, manager)).defaultPrinter).toBeDefined();
   });
 
   it("needs a refundId", async () => {

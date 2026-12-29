@@ -1,5 +1,5 @@
 import type { AuthUser } from "@/lib/auth/login";
-import { assertPermission } from "@/lib/rbac/check";
+import { assertAnyPermission } from "@/lib/rbac/check";
 import type { Db } from "@/server/pos/db";
 import { loadSettings } from "@/server/pos/orders";
 
@@ -18,7 +18,7 @@ export type PrinterStatus = {
 };
 
 export async function getPrinterStatus(db: Db, user: AuthUser): Promise<PrinterStatus> {
-  assertPermission(user, "pos.sell");
+  assertAnyPermission(user, ["pos.sell", "orders.view_all", "orders.refund"]);
   const s = await loadSettings(db, user.branchId);
   const d = await db.printer.findFirst({
     where: { branchId: user.branchId, isActive: true, isDefault: true },

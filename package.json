@@ -29,15 +29,14 @@
     "@hookform/resolvers": "^7.0.13",
     "@mui/material": "^9.6.0",
     "@mui/material-nextjs": "^9.6.0",
+    "@node-rs/bcrypt": "^2.0.0",
     "@prisma/adapter-mariadb": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "@tanstack/react-table": "^8.21.3",
-    "bcryptjs": "^3.0.3",
     "dayjs": "^1.11.23",
     "decimal.js": "^10.6.0",
     "dotenv": "^18.0.10",
     "exceljs": "^4.4.0",
-    "framer-motion": "^15.0.2",
     "lucide-react": "^1.89.0",
     "next": "16.5.1",
     "next-auth": "5.0.0-beta.32",
@@ -50,7 +49,6 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^22.20.7",
     "@types/pdfkit": "^0.17.7",
     "@types/react": "^19",
@@ -59,7 +57,6 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "mariadb": "^3.5.4",
-    "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
     "typescript": "^5",
     "vitest": "^5.1.2"

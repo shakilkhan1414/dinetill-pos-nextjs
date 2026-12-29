@@ -7,6 +7,7 @@ import { DomainError } from "@/server/errors";
 import type { Db } from "./categories";
 import {
   CATEGORY_NOT_FOUND,
+  GROUP_NOT_FOUND,
   PRODUCT_NAME_TAKEN,
   PRODUCT_NOT_FOUND,
   PRODUCT_STALE,
@@ -61,6 +62,8 @@ export type ProductDetail = {
   sortOrder: number;
   /** Non-deleted variants (active and inactive), by sortOrder then id. */
   variants: VariantDetail[];
+  /** Add-on groups, in the order they are asked. */
+  modifierGroupIds: number[];
 };
 
 export type ProductFilter = { search?: string; categoryId?: number; status?: "all" | "available" | "unavailable" };
@@ -205,6 +208,15 @@ function productData(data: ProductData, countsPieces: boolean) {
   };
 }
 
+/** Replaces the product's add-on groups (undefined = leave them). */
+async function setModifierGroups(tx: Prisma.TransactionClient, productId: number, groupIds: number[] | undefined) {
+  if (!groupIds) return;
+  const ids = [...new Set(groupIds)];
+  if ((await tx.modifierGroup.count({ where: { id: { in: ids } } })) !== ids.length) throw new DomainError(GROUP_NOT_FOUND, "modifierGroupIds");
+  await tx.productModifierGroup.deleteMany({ where: { productId } });
+  await tx.productModifierGroup.createMany({ data: ids.map((groupId, sortOrder) => ({ productId, groupId, sortOrder })) });
+}
+
 /* ------------------------------------------------------------------ reads */
 
 /** Non-deleted products, by category order, product order, name. */
@@ -226,7 +238,11 @@ export async function listProducts(db: Db, filter: ProductFilter = {}): Promise<
 export async function getProduct(db: Db, id: number): Promise<ProductDetail | null> {
   const p = await db.product.findFirst({
     where: { id, deletedAt: null },
-    include: { variants: liveVariants, category: { select: { name: true } } },
+    include: {
+      variants: liveVariants,
+      category: { select: { name: true } },
+      modifierGroups: { orderBy: [{ sortOrder: "asc" }, { groupId: "asc" }], select: { groupId: true } },
+    },
   });
   if (!p) return null;
   return {
@@ -244,6 +260,7 @@ export async function getProduct(db: Db, id: number): Promise<ProductDetail | nu
     prepNote: p.prepNote,
     sortOrder: p.sortOrder,
     variants: p.variants.map(toVariant),
+    modifierGroupIds: p.modifierGroups.map((g) => g.groupId),
   };
 }
 
@@ -264,8 +281,8 @@ export async function createProduct(db: Db, user: AuthUser, input: ProductInput)
         image: data.image ?? null,
         variants: { create: data.variants.map(variantData) },
       },
-      include: { variants: liveVariants, category: true },
     });
+    await setModifierGroups(tx, created.id, data.modifierGroupIds);
     return loadRow(tx, created.id);
   });
 }
@@ -335,7 +352,7 @@ export async function updateProduct(db: Db, user: AuthUser, id: number, input: P
       await tx.productVariant.update({ where: { id: old.id }, data: variantData(v) });
     }
 
-    await findLive(tx, id);
+    await setModifierGroups(tx, id, data.modifierGroupIds);
     return loadRow(tx, id);
   });
 }

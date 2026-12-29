@@ -70,6 +70,16 @@ The browser says *This site can't be reached* at <http://localhost:3000>.
 
 DineTill prints through the browser and Windows. Follow [OPERATIONS.md, The printer does not print](OPERATIONS.md#the-printer-does-not-print).
 
+## The till says "Start your day at the till first"
+
+No day is open for this drawer. The cashier starts the day (choose the till, enter the opening cash) and tries again. If the till is "already open" by someone else, a manager ends that day under **Daily cash**. If no till is listed, a manager adds one under **Daily cash > Tills**.
+
+## An order does not appear on the kitchen screen
+
+1. The screen refreshes by itself every few seconds. If it says *No connection to the server*, check its Wi-Fi.
+2. Look under **Ready** or in **Orders**: it may already be marked ready, or was cancelled.
+3. Orders are sent when they are placed at the till, not while they are still being typed in.
+
 ## Backups fail or are missing
 
 **Settings > Backup** shows no recent backup, or `status.ps1 -BackupFolder ...` warns.
@@ -111,7 +121,6 @@ DineTill counts days in Bangladesh time (Asia/Dhaka). If times are off, check th
 - The last 100 lines of the app log: `Get-Content C:\DineTill\POS\logs\web.log -Tail 100`.
 - For backup problems: the last lines of `backup.log` in the backup folder.
 - For printing problems: whether a Windows test page prints, and a photo of the receipt.
-
 - What you did just before the problem, and the time it happened.
 
 > [!CAUTION]

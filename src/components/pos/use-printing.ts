@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RECEIPT_LOGO_URL, toHtml, type Line } from "@/lib/receipt";
+import { toHtml, type Line } from "@/lib/receipt";
 import { createPrintJobAction, getPrinterStatusAction, reportPrintJobAction } from "@/app/(pos)/pos/print-actions";
 import { browserPrint, printTicket, type PrintOutcome, type PrintStatus } from "@/lib/print";
 import type { PrintJobTicket } from "@/server/printing/jobs";
@@ -79,7 +79,7 @@ export function showSendToKitchen(kitchenOn: boolean, items: { kitchenSentAt: Da
 /** Toast for a fire-and-forget kitchen ticket; `null` = say nothing. */
 export function kitchenToast(o: PrintOutcome): { message: string; severity: "error" } | null {
   if (o.status === "SUCCESS") return null;
-  return { message: `Kitchen ticket didn't print — ${o.error ?? "unknown error"}`, severity: "error" };
+  return { message: `Kitchen ticket didn't print: ${o.error ?? "unknown error"}`, severity: "error" };
 }
 
 const autoPrinted = new Set<number>();
@@ -163,7 +163,7 @@ export function usePrinting(): Printing {
 
   const printLines = async (lines: Line[]): Promise<PrintOutcome> => {
     try {
-      await browserPrint(toHtml(lines, { ...paper, logoUrl: RECEIPT_LOGO_URL }));
+      await browserPrint(toHtml(lines, paper));
       return { status: "SUCCESS" };
     } catch (e) {
       return { status: "FAILED", error: messageOf(e, "Browser printing failed") };

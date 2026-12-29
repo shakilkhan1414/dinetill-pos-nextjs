@@ -1,6 +1,6 @@
 import type { Printer } from "@/generated/prisma/client";
 import type { AuthUser } from "@/lib/auth/login";
-import { assertPermission, ForbiddenError, hasPermission } from "@/lib/rbac/check";
+import { assertAnyPermission, assertPermission } from "@/lib/rbac/check";
 import { DomainError } from "@/server/errors";
 import { inTx, type Db, type Tx } from "@/server/pos/db";
 import { getOrder, isRetryableTxError, loadSettings, lockOrder, readOrderView, type OrderView } from "@/server/pos/orders";
@@ -106,9 +106,10 @@ async function kitchenJob(tx: Tx, user: AuthUser, orderId: number, printerId: nu
   }
   const job = await createJob(tx, user, "KITCHEN", printer.id, order.id);
   const view = await readOrderView(tx, order.id);
+  const sent = new Set(lines.map((l) => l.id));
   const data = toKitchenPayload(
     view,
-    lines.map((l) => ({ productName: l.productName, variantName: l.variantName, quantity: l.quantity })),
+    view.items.filter((i) => sent.has(i.id)),
     now,
     { isReprint: reprint },
   );
@@ -125,9 +126,10 @@ async function kitchenJob(tx: Tx, user: AuthUser, orderId: number, printerId: nu
  * Records a PENDING print job and returns everything the browser needs to print
  * it: printer config and the document data.
  * - RECEIPT / REPRINT: paid order → default printer; BILL: unpaid open order → default printer.
+ *   REPRINT and BILL are also open to `orders.view_all` (the back office Orders page), the rest needs `pos.sell`.
  * - KITCHEN: unsent lines (marked sent here) → kitchen printer, else default; none → `{ nothing: true }`.
  * - TEST: `printerId` test page (`printers.manage`).
- * - REFUND: `refundId` (own branch) refund slip → default printer (needs both `orders.refund` and `pos.sell`);
+ * - REFUND: `refundId` (own branch) refund slip → default printer (`orders.refund`);
  *   the job is recorded on the refund's order.
  */
 export async function createPrintJob(db: Db, user: AuthUser, input: PrintJobInput, now = new Date()): Promise<CreatePrintJobResult> {
@@ -146,7 +148,6 @@ export async function createPrintJob(db: Db, user: AuthUser, input: PrintJobInpu
 
   if (data.kind === "REFUND") {
     assertPermission(user, "orders.refund");
-    assertPermission(user, "pos.sell");
     const id = data.refundId!;
     const head = await db.refund.findUnique({ where: { id }, select: { id: true, branchId: true } });
     if (!head || head.branchId !== user.branchId) throw new DomainError(REFUND_NOT_FOUND);
@@ -162,7 +163,8 @@ export async function createPrintJob(db: Db, user: AuthUser, input: PrintJobInpu
     };
   }
 
-  assertPermission(user, "pos.sell");
+  if (data.kind === "REPRINT" || data.kind === "BILL") assertAnyPermission(user, ["pos.sell", "orders.view_all"]);
+  else assertPermission(user, "pos.sell");
   const orderId = data.orderId!;
 
   if (data.kind === "KITCHEN") {
@@ -204,9 +206,7 @@ export async function createPrintJob(db: Db, user: AuthUser, input: PrintJobInpu
 
 /** Records the browser's outcome of a print job of the user's branch; each report counts one attempt. */
 export async function reportPrintJob(db: Db, user: AuthUser, jobId: number, input: PrintJobReportInput): Promise<PrintJobView> {
-  if (!hasPermission(user, "pos.sell") && !hasPermission(user, "printers.manage") && !hasPermission(user, "orders.refund")) {
-    throw new ForbiddenError();
-  }
+  assertAnyPermission(user, ["pos.sell", "orders.view_all", "orders.refund", "printers.manage"]);
   const data = printJobReportInput.parse(input);
   const job =
     Number.isInteger(jobId) && jobId > 0

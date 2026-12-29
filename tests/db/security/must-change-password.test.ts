@@ -102,12 +102,11 @@ describe("mustChangePassword (RF2)", () => {
   it("route handlers answer 403", async () => {
     await signInSession();
     const routes: [string, string, Record<string, unknown>][] = [
-      ["@/app/api/reports/audit/route", "http://x/api/reports/audit", {}],
       ["@/app/api/reports/expenses/route", "http://x/api/reports/expenses", {}],
       ["@/app/api/reports/item-sales/route", "http://x/api/reports/item-sales", {}],
       ["@/app/api/reports/employee-performance/route", "http://x/api/reports/employee-performance", {}],
-      ["@/app/api/reports/[slug]/route", "http://x/api/reports/inventory", { params: Promise.resolve({ slug: "inventory" }) }],
-      ["@/app/api/reports/export/[slug]/route", "http://x/api/reports/export/inventory?format=csv", { params: Promise.resolve({ slug: "inventory" }) }],
+      ["@/app/api/reports/[slug]/route", "http://x/api/reports/expenses", { params: Promise.resolve({ slug: "expenses" }) }],
+      ["@/app/api/reports/export/[slug]/route", "http://x/api/reports/export/expenses?format=csv", { params: Promise.resolve({ slug: "expenses" }) }],
       // Private media (expense receipts): refused before the file is even looked up.
       ["@/app/media/[...path]/route", "http://x/media/receipts/r1.pdf", { params: Promise.resolve({ path: ["receipts", "r1.pdf"] }) }],
     ];

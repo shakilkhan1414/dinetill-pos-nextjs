@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { pathToFileURL } from "node:url";
-import bcrypt from "bcryptjs";
+import * as bcrypt from "@node-rs/bcrypt";
 import { PrismaMariaDb } from "@prisma/adapter-mariadb";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { USERNAME_RE } from "../src/server/employees/schemas";
@@ -11,7 +11,7 @@ import { DEMO_USERS, seedFoundation } from "./seed-data";
  * Production seed (`npm run db:seed:prod`). Idempotent; never creates demo
  * data or a printer, never overwrites an edited role (see seedFoundation).
  *
- * - Refuses (whatever NODE_ENV is) while any demo account (admin / manager /
+ * - Refuses (whatever NODE_ENV is) while any demo account (admin / manager / kitchen /
  *   cashier) still accepts its dev password or a demo credential.
  * - Creates the first SUPER_ADMIN from INITIAL_ADMIN_USERNAME /
  *   INITIAL_ADMIN_PASSWORD (validated; mustChangePassword = true, so the
@@ -68,7 +68,7 @@ export async function runProductionSeed(
     const demo = await liveDemoCredentials(prisma);
     if (demo.length) {
       throw new ProductionSeedError(
-        `Refusing to seed: demo credentials are still live (${demo.join(", ")}). Delete those accounts or change their passwords / PINs first.`,
+        `Refusing to seed: demo credentials are still live (${demo.join(", ")}). Delete those accounts or change their passwords first.`,
       );
     }
   }
@@ -112,7 +112,7 @@ async function createOwner(
   superAdminRoleId: number,
   owner: { username: string; password: string },
 ): Promise<ProductionSeedResult> {
-  const passwordHash = await bcrypt.hash(owner.password, BCRYPT_COST);
+  const passwordHash = await bcrypt.hash(owner.password, { cost: BCRYPT_COST });
   await prisma.$transaction(async (tx) => {
     const user = await tx.user.create({
       data: {

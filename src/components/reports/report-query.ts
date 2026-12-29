@@ -1,7 +1,6 @@
 /** Pure, client-safe URL helpers for the generic report page (mirror of server/reports/params.ts). */
 
 export type ReportPageSize = 25 | 50 | 100 | 5000 | "all";
-export const REPORT_PAGE_SIZES: ReportPageSize[] = [25, 50, 100];
 export const DEFAULT_PAGE_SIZE: ReportPageSize = 50;
 
 export type ReportQuery = {

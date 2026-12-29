@@ -158,7 +158,7 @@ describe("changeOwnPassword throttle and rules", { timeout: 120_000 }, () => {
     await expectDomain(changeOwnPassword(prisma, victim, { current: PW, next: PW }, { ip: OTHER }), SAME_PASSWORD, "next");
   });
 
-  it("success: new hash, flag cleared, version bumped, audited; the new password signs in", async () => {
+  it("success: new hash, flag cleared, version bumped; the new password signs in", async () => {
     await prisma.user.update({ where: { id: victimId }, data: { mustChangePassword: true } });
     const before = await prisma.user.findUniqueOrThrow({ where: { id: victimId } });
     await changeOwnPassword(prisma, victim, { current: PW, next: "Fresh@Pass2027" }, { ip: OTHER });

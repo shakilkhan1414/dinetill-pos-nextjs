@@ -12,21 +12,11 @@ import DialogContentText from "@mui/material/DialogContentText";
 import DialogTitle from "@mui/material/DialogTitle";
 import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
-import type { ActionResult } from "@/server/action";
 import type { EmployeeRow } from "@/server/employees/employees";
 import type { RoleOption } from "@/server/employees/users";
-import { changeRoleAction } from "./actions";
 import { roleLabel } from "@/server/employees/schemas";
-
-const NETWORK_ERROR = "Could not reach the server. Please try again.";
-
-async function call<T>(fn: () => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
-  try {
-    return await fn();
-  } catch {
-    return { ok: false, error: NETWORK_ERROR };
-  }
-}
+import { callAction } from "@/lib/call-action";
+import { changeRoleAction } from "./actions";
 
 /** Super admin only: moves a login to another role. */
 export function RoleDialog({
@@ -53,13 +43,13 @@ export function RoleDialog({
           e.preventDefault();
           setError(undefined);
           startTransition(async () => {
-            const r = await call(() => changeRoleAction({ id: employee.id, roleId: Number(roleId) }));
+            const r = await callAction(() => changeRoleAction({ id: employee.id, roleId: Number(roleId) }));
             if (r.ok) return onDone(r.data);
             setError(r.error);
           });
         }}
       >
-        <DialogTitle id="role-title" sx={{ fontWeight: 700 }}>
+        <DialogTitle id="role-title">
           Change role
         </DialogTitle>
         <DialogContent sx={{ display: "grid", gap: 2, pt: "8px !important" }}>
@@ -75,7 +65,7 @@ export function RoleDialog({
             ))}
           </TextField>
         </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2.5 }}>
+        <DialogActions>
           <Button onClick={onClose} disabled={pending} color="inherit">
             Cancel
           </Button>

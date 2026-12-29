@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import Box from "@mui/material/Box";
-import Skeleton from "@mui/material/Skeleton";
 import { prisma } from "@/lib/db";
 import { hasPermission } from "@/lib/rbac/check";
 import { requirePageUser } from "@/lib/rbac/page";
@@ -9,9 +7,10 @@ import { isAdmin, isSuperAdmin, listEmployees, passwordMinLength } from "@/serve
 import { effectiveMinLength } from "@/server/employees/passwords";
 import { EMPLOYEE_STATUSES } from "@/server/employees/schemas";
 import { listAssignableRoles } from "@/server/employees/users";
+import PageSkeleton from "@/components/admin/PageSkeleton";
 import EmployeesClient from "./EmployeesClient";
 
-export const metadata: Metadata = { title: "Employees · DineTill POS" };
+export const metadata: Metadata = { title: "Employees" };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -49,22 +48,9 @@ async function Employees({ searchParams }: { searchParams: SearchParams }) {
   );
 }
 
-function EmployeesSkeleton() {
-  return (
-    <Box sx={{ maxWidth: 1180 }} aria-busy="true" aria-label="Loading employees">
-      <Skeleton variant="rounded" width={120} height={16} sx={{ mb: 1 }} />
-      <Skeleton variant="rounded" width={260} height={40} sx={{ mb: 3 }} />
-      <Skeleton variant="rounded" height={48} sx={{ mb: 2, borderRadius: "14px" }} />
-      {Array.from({ length: 6 }, (_, i) => (
-        <Skeleton key={i} variant="rounded" height={56} sx={{ mb: 1, borderRadius: "14px" }} />
-      ))}
-    </Box>
-  );
-}
-
 export default function EmployeesPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <Suspense fallback={<EmployeesSkeleton />}>
+    <Suspense fallback={<PageSkeleton label="employees" filters rowHeight={64} />}>
       <Employees searchParams={searchParams} />
     </Suspense>
   );

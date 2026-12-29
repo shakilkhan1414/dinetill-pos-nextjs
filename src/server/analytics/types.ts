@@ -1,6 +1,6 @@
 /**
  * Dashboard read-model. Money is serialised as 2-dp strings (safe to pass to
- * client components); counts are numbers. Stock quantities are 3-dp strings.
+ * client components); counts are numbers.
  */
 
 export type Money = string;
@@ -43,7 +43,15 @@ export type ProductRow = { name: string; sales: Money; quantity: number; pieces:
 export type PaymentMethodRow = { method: string; amount: Money; count: number };
 export type EmployeeRow = { userId: number; name: string; orders: number; sales: Money; pieces: number };
 
+/** One Dhaka hour of the day (0 to 23) over the whole range. */
+export type HourPoint = { hour: number; orders: number; sales: Money };
+export type OrderTypeRow = { type: string; orders: number; sales: Money };
+/** The same stretch of time just before the range. */
+export type PreviousPeriod = { sales: Money; orders: number };
+
 export type DashboardSeries = {
+  byHour: HourPoint[];
+  byOrderType: OrderTypeRow[];
   daily: DailyPoint[];
   weekly: WeeklyPoint[];
   monthly: MonthlyPoint[];
@@ -57,6 +65,7 @@ export type DashboardSeries = {
 export type DashboardData = {
   range: { start: string; end: string };
   kpis: DashboardKpis;
+  previous: PreviousPeriod;
   bestSellingItem: { name: string; pieces: number } | null;
   bestCategory: { name: string; sales: Money } | null;
   /** Unpaid, non-cancelled orders right now (not range-filtered, never counted as sales). */

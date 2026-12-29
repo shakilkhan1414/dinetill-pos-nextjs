@@ -5,7 +5,7 @@ import { PERMISSIONS, type PermissionKey } from "@/lib/rbac/permissions";
 
 export const SUPER_ADMIN = "SUPER_ADMIN";
 /** Names a custom role may not take (compared ignoring case, spaces, underscores and hyphens). */
-export const RESERVED_ROLE_NAMES = ["SUPER_ADMIN", "MANAGER", "CASHIER"] as const;
+export const RESERVED_ROLE_NAMES = ["SUPER_ADMIN", "MANAGER", "CASHIER", "KITCHEN"] as const;
 
 export const ROLE_NOT_FOUND = "Role not found";
 export const SUPER_ADMIN_READ_ONLY = "The Super Admin role always has every permission and cannot be changed";
@@ -14,7 +14,7 @@ export const SYSTEM_ROLE_DELETE = "Built-in roles cannot be deleted";
 export const RESERVED_NAME = "This name is reserved for a built-in role";
 export const ROLE_NAME_TAKEN = "A role with this name already exists";
 export const OWN_ROLES_MANAGE =
-  "You cannot remove “Manage roles” from your own role — you would lose access to this page";
+  "You cannot remove “Manage roles” from your own role: you would lose access to this page";
 export const GRANT_ROLES_MANAGE = "Only a Super Admin can grant “Manage roles”";
 export const grantNotHeldMessage = (labels: string[]) =>
   `You can only grant permissions your own role has. Not allowed: ${labels.join(", ")}`;
@@ -23,7 +23,7 @@ export const ROLE_IN_USE = "This role is assigned to one or more accounts. Move 
 export const roleInUseMessage = (n: number) =>
   `This role is assigned to ${n} account${n === 1 ? "" : "s"} (including removed ones). Move them to another role first.`;
 
-export type PermissionArea = "Sales" | "Orders" | "Catalog & stock" | "Money" | "People" | "Reports" | "System";
+export type PermissionArea = "Sales" | "Orders" | "Service" | "Catalog & stock" | "Money" | "People" | "Reports" | "System";
 
 export const PERMISSION_INFO: Record<PermissionKey, { area: PermissionArea; label: string; description: string }> = {
   "dashboard.view": { area: "Sales", label: "View dashboard", description: "Open the back office and see today's KPIs and charts." },
@@ -38,13 +38,17 @@ export const PERMISSION_INFO: Record<PermissionKey, { area: PermissionArea; labe
     label: "Refund orders",
     description: "Refund paid orders.",
   },
+  "kitchen.view": { area: "Service", label: "Use the kitchen display", description: "See incoming orders on the kitchen screen and mark them ready." },
+  "tables.manage": { area: "Service", label: "Manage tables", description: "Set up dining areas, tables and seats." },
+  "customers.manage": { area: "Service", label: "Manage customers", description: "See, edit and remove customers and their order history." },
   "categories.manage": { area: "Catalog & stock", label: "Manage categories", description: "Create, edit, reorder and remove menu categories." },
-  "products.manage": { area: "Catalog & stock", label: "Manage products", description: "Create and edit products, variants, prices and recipes." },
+  "products.manage": { area: "Catalog & stock", label: "Manage products", description: "Create and edit products, sizes, prices and add-ons." },
   "campaigns.manage": { area: "Catalog & stock", label: "Manage campaigns", description: "Create and stop time-limited discount campaigns." },
+  "stock.manage": { area: "Catalog & stock", label: "Manage stock", description: "Receive, count and correct stock of counted items." },
   "expenses.manage": { area: "Money", label: "Manage expenses", description: "Record and edit expenses and expense categories." },
   "purchases.manage": { area: "Money", label: "Manage purchases", description: "Record and delete ingredient purchases (onion, oil, sauce, chicken …)." },
   "expenses.delete": { area: "Money", label: "Delete expenses", description: "Permanently remove recorded expenses." },
-  "register.manage": { area: "Money", label: "Run the cash register", description: "Open and close shifts, deposits and withdrawals." },
+  "register.manage": { area: "Money", label: "Run the tills", description: "Close and correct days, deposits, withdrawals, and add or rename tills." },
   "employees.manage": { area: "People", label: "Manage employees", description: "Employee records, logins and performance." },
   "roles.manage": {
     area: "People",
@@ -61,7 +65,7 @@ export const PERMISSION_INFO: Record<PermissionKey, { area: PermissionArea; labe
   "settings.manage": { area: "System", label: "Shop settings", description: "Shop details, tax, receipts, security and backups." },
 };
 
-export const PERMISSION_AREAS: PermissionArea[] = ["Sales", "Orders", "Catalog & stock", "Money", "People", "Reports", "System"];
+export const PERMISSION_AREAS: PermissionArea[] = ["Sales", "Orders", "Service", "Catalog & stock", "Money", "People", "Reports", "System"];
 
 /** Catalog keys grouped by area, in catalog order. */
 export function permissionsByArea(): { area: PermissionArea; keys: PermissionKey[] }[] {
@@ -108,9 +112,10 @@ export function roleChangeWarnings(role: string, before: readonly string[], afte
   const removed = (k: PermissionKey) => before.includes(k) && !after.includes(k);
   const out: string[] = [];
   if (role === "CASHIER" && removed("pos.sell")) out.push("Cashiers will no longer be able to sell at the POS.");
-  if (removed("dashboard.view") && !after.includes("pos.sell")) {
+  if (removed("dashboard.view") && !after.includes("pos.sell") && !after.includes("kitchen.view")) {
     out.push("Users with this role will not be able to open the back office or the POS.");
   }
+  if (role === "KITCHEN" && removed("kitchen.view")) out.push("Kitchen staff will no longer be able to open the kitchen display.");
   if (removed("roles.manage")) out.push("Users with this role will lose access to roles and permissions.");
   return out;
 }

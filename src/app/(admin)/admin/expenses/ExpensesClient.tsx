@@ -1,7 +1,5 @@
 "use client";
 
-import DateField from "@/components/ui/DateField";
-import { PAGE_SIZE_OPTIONS } from "@/lib/page-size";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -15,24 +13,18 @@ import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
 import IconButton from "@mui/material/IconButton";
-import InputAdornment from "@mui/material/InputAdornment";
-import LinearProgress from "@mui/material/LinearProgress";
 import MenuItem from "@mui/material/MenuItem";
-import Paper from "@mui/material/Paper";
-import Snackbar from "@mui/material/Snackbar";
 import Switch from "@mui/material/Switch";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
 import TableHead from "@mui/material/TableHead";
-import TablePagination from "@mui/material/TablePagination";
 import TableRow from "@mui/material/TableRow";
 import TextField from "@mui/material/TextField";
-import ToggleButton from "@mui/material/ToggleButton";
-import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
-import { Download, FileText, Image as ImageIcon, Lock, Pencil, Plus, ReceiptText, Search, Tags, Trash2, Wallet } from "lucide-react";
+import { Download, FileText, Image as ImageIcon, Lock, Pencil, Plus, ReceiptText, Tags, Trash2, Wallet } from "lucide-react";
+import DateField from "@/components/ui/DateField";
 import ConfirmDialog from "@/components/admin/ConfirmDialog";
 import DataTable from "@/components/admin/DataTable";
 import PageHeader from "@/components/admin/PageHeader";
@@ -41,37 +33,24 @@ import { formatBDT } from "@/lib/money";
 import type { ActionResult } from "@/server/action";
 import type { ExpenseCategoryRow } from "@/server/expenses/categories";
 import type { ExpenseList, ExpenseSummaryRow, ExpenseView } from "@/server/expenses/expenses";
-import {
-  EXPENSE_PAYMENT_METHODS,
-  expensesUrlParams,
-  type ExpensePaymentMethod,
-  type ExpensesUrlState,
-} from "@/server/expenses/schemas";
-import { brand } from "@/theme/theme";
-import {
-  createExpenseCategoryAction,
-  deleteExpenseAction,
-  removeExpenseCategoryAction,
-  updateExpenseCategoryAction,
-} from "./actions";
+import { EXPENSE_PAYMENT_METHODS, expensesUrlParams, type ExpensePaymentMethod, type ExpensesUrlState } from "@/server/expenses/schemas";
+import { ui, tabular } from "@/theme/tokens";
+import FilterBar from "@/components/admin/FilterBar";
+import Pager from "@/components/admin/Pager";
+import EmptyState from "@/components/ui/EmptyState";
+import Panel from "@/components/ui/Panel";
+import Segmented from "@/components/ui/Segmented";
+import SearchField from "@/components/ui/SearchField";
+import StatTile from "@/components/ui/StatTile";
+import { useToast, type Toast } from "@/components/ui/Toast";
+import { callAction } from "@/lib/call-action";
+import { createExpenseCategoryAction, deleteExpenseAction, removeExpenseCategoryAction, updateExpenseCategoryAction } from "./actions";
 import ExpenseForm, { isPdfUrl } from "./ExpenseForm";
 
-type Toast = { severity: "success" | "error" | "info"; message: string };
-
 /** "2031-05-10" → "10 May 2031" (a calendar date: formatted in UTC so it never shifts). */
-const fmtYmd = (ymd: string) =>
-  new Date(`${ymd}T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
+const fmtYmd = (ymd: string) => new Date(`${ymd}T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
 /** "2031-05" → "May 2031". */
-const fmtYm = (ym: string) =>
-  new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", month: "long", year: "numeric" });
-
-async function call<T>(action: () => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
-  try {
-    return await action();
-  } catch {
-    return { ok: false, error: "Could not reach the server. Please try again." };
-  }
-}
+const fmtYm = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", month: "long", year: "numeric" });
 
 /** Category manager: add, rename, (de)activate; a used category is deactivated instead of deleted. */
 function CategoriesDialog({ categories, onClose, toast }: { categories: ExpenseCategoryRow[]; onClose: () => void; toast: (t: Toast) => void }) {
@@ -83,7 +62,7 @@ function CategoriesDialog({ categories, onClose, toast }: { categories: ExpenseC
 
   const run = <T,>(action: () => Promise<ActionResult<T>>, ok: (data: T) => string, after?: () => void) =>
     startBusy(async () => {
-      const r = await call(action);
+      const r = await callAction(action);
       if (r.ok) {
         setError(undefined);
         toast({ severity: "success", message: ok(r.data) });
@@ -94,9 +73,7 @@ function CategoriesDialog({ categories, onClose, toast }: { categories: ExpenseC
 
   return (
     <Dialog open onClose={busy ? undefined : onClose} maxWidth="sm" fullWidth aria-labelledby="exp-cat-title">
-      <DialogTitle id="exp-cat-title" sx={{ fontWeight: 700 }}>
-        Expense categories
-      </DialogTitle>
+      <DialogTitle id="exp-cat-title">Expense categories</DialogTitle>
       <DialogContent sx={{ display: "grid", gap: 2 }}>
         <Typography variant="body2" sx={{ color: "text.secondary" }}>
           Running costs only (rent, salary, electricity, gas, water). Ingredients go in Purchases.
@@ -107,17 +84,29 @@ function CategoriesDialog({ categories, onClose, toast }: { categories: ExpenseC
           sx={{ display: "flex", gap: 1 }}
           onSubmit={(e) => {
             e.preventDefault();
-            run(() => createExpenseCategoryAction({ name }), (c) => `${c.name} added`, () => setName(""));
+            run(
+              () => createExpenseCategoryAction({ name }),
+              (c) => `${c.name} added`,
+              () => setName(""),
+            );
           }}
         >
-          <TextField size="small" label="New category" value={name} onChange={(e) => setName(e.target.value)} disabled={busy} fullWidth slotProps={{ htmlInput: { maxLength: 80 } }} />
+          <TextField
+            size="small"
+            label="New category"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            disabled={busy}
+            fullWidth
+            slotProps={{ htmlInput: { maxLength: 80 } }}
+          />
           <Button type="submit" variant="contained" disabled={busy || name.trim().length < 2} startIcon={<Plus size={16} />}>
             Add
           </Button>
         </Box>
         <Box sx={{ display: "grid", gap: 0.5 }}>
           {categories.map((c) => (
-            <Box key={c.id} sx={{ display: "flex", alignItems: "center", gap: 1, py: 0.5, borderBottom: `1px solid ${brand.line}` }}>
+            <Box key={c.id} sx={{ display: "flex", alignItems: "center", gap: 1, py: 0.5, borderBottom: `1px solid ${ui.line}` }}>
               {editing?.id === c.id ? (
                 <TextField
                   size="small"
@@ -126,7 +115,11 @@ function CategoriesDialog({ categories, onClose, toast }: { categories: ExpenseC
                   onChange={(e) => setEditing({ id: c.id, name: e.target.value })}
                   onKeyDown={(e) => {
                     if (e.key === "Enter")
-                      run(() => updateExpenseCategoryAction({ id: c.id, name: editing.name, isActive: c.isActive }), (r) => `${r.name} saved`, () => setEditing(null));
+                      run(
+                        () => updateExpenseCategoryAction({ id: c.id, name: editing.name, isActive: c.isActive }),
+                        (r) => `${r.name} saved`,
+                        () => setEditing(null),
+                      );
                     if (e.key === "Escape") setEditing(null);
                   }}
                   disabled={busy}
@@ -149,7 +142,10 @@ function CategoriesDialog({ categories, onClose, toast }: { categories: ExpenseC
                   disabled={busy}
                   slotProps={{ input: { "aria-label": `${c.name} active` } }}
                   onChange={(_, v) =>
-                    run(() => updateExpenseCategoryAction({ id: c.id, name: c.name, isActive: v }), (r) => `${r.name} ${r.isActive ? "activated" : "deactivated"}`)
+                    run(
+                      () => updateExpenseCategoryAction({ id: c.id, name: c.name, isActive: v }),
+                      (r) => `${r.name} ${r.isActive ? "activated" : "deactivated"}`,
+                    )
                   }
                 />
               </Tooltip>
@@ -157,7 +153,13 @@ function CategoriesDialog({ categories, onClose, toast }: { categories: ExpenseC
                 <Button
                   size="small"
                   disabled={busy}
-                  onClick={() => run(() => updateExpenseCategoryAction({ id: c.id, name: editing.name, isActive: c.isActive }), (r) => `${r.name} saved`, () => setEditing(null))}
+                  onClick={() =>
+                    run(
+                      () => updateExpenseCategoryAction({ id: c.id, name: editing.name, isActive: c.isActive }),
+                      (r) => `${r.name} saved`,
+                      () => setEditing(null),
+                    )
+                  }
                 >
                   Save
                 </Button>
@@ -166,14 +168,19 @@ function CategoriesDialog({ categories, onClose, toast }: { categories: ExpenseC
                   <Pencil size={16} />
                 </IconButton>
               )}
-              <Tooltip title={c.expenseCount > 0 ? "In use — will be deactivated" : "Delete"}>
+              <Tooltip title={c.expenseCount > 0 ? "In use, so it will be switched off" : "Delete"}>
                 <span>
                   <IconButton
                     size="small"
                     aria-label={`Remove ${c.name}`}
                     disabled={busy || (!c.isActive && c.expenseCount > 0)}
                     sx={{ color: "error.main" }}
-                    onClick={() => run(() => removeExpenseCategoryAction({ id: c.id }), (r) => (r.deleted ? `${c.name} deleted` : `${c.name} is in use — deactivated`))}
+                    onClick={() =>
+                      run(
+                        () => removeExpenseCategoryAction({ id: c.id }),
+                        (r) => (r.deleted ? `${c.name} deleted` : `${c.name} is in use, so it was switched off`),
+                      )
+                    }
                   >
                     <Trash2 size={16} />
                   </IconButton>
@@ -183,7 +190,7 @@ function CategoriesDialog({ categories, onClose, toast }: { categories: ExpenseC
           ))}
         </Box>
       </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2.5 }}>
+      <DialogActions>
         <Button onClick={onClose} disabled={busy}>
           {busy ? <CircularProgress size={16} /> : "Done"}
         </Button>
@@ -244,7 +251,7 @@ export default function ExpensesClient({ list, summary, state, categories, openS
   const [dialog, setDialog] = useState<{ editing: ExpenseView | null; key: number } | null>(null);
   const [toDelete, setToDelete] = useState<ExpenseView | null>(null);
   const [catsOpen, setCatsOpen] = useState(false);
-  const [toast, setToast] = useState<Toast | null>(null);
+  const toast = useToast();
 
   const go = (next: Partial<ExpensesUrlState>) => {
     const qs = new URLSearchParams(expensesUrlParams({ ...state, page: 1, ...next }));
@@ -287,7 +294,10 @@ export default function ExpensesClient({ list, summary, state, categories, openS
               {row.original.categoryName}
             </Typography>
             {row.original.note ? (
-              <Typography variant="caption" sx={{ color: "text.secondary", display: "block", maxWidth: 360, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              <Typography
+                variant="caption"
+                sx={{ color: "text.secondary", display: "block", maxWidth: 360, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+              >
                 {row.original.note}
               </Typography>
             ) : null}
@@ -304,12 +314,12 @@ export default function ExpensesClient({ list, summary, state, categories, openS
             <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap" }}>
               <Typography variant="body2">{paymentLabel(e.paymentMethod)}</Typography>
               {e.register ? (
-                <Tooltip title={`Register shift #${e.register.sessionId} (${e.register.cashierName}, ${e.register.status === "OPEN" ? "open" : "closed"})`}>
+                <Tooltip title={`Till day #${e.register.sessionId} (${e.register.cashierName}, ${e.register.status === "OPEN" ? "open" : "closed"})`}>
                   <Chip
                     size="small"
                     icon={e.locked ? <Lock size={12} /> : <Wallet size={12} />}
-                    label="Register"
-                    sx={{ bgcolor: brand.creamDeep, fontWeight: 600 }}
+                    label="Till"
+                    sx={{ bgcolor: ui.sunken, fontWeight: 600 }}
                   />
                 </Tooltip>
               ) : null}
@@ -323,7 +333,12 @@ export default function ExpensesClient({ list, summary, state, categories, openS
         meta: { hideOnMobile: true },
         cell: ({ row }) => {
           const url = row.original.attachment;
-          if (!url) return <Typography variant="body2" sx={{ color: "text.secondary" }}>—</Typography>;
+          if (!url)
+            return (
+              <Typography variant="body2" sx={{ color: "text.secondary" }}>
+                —
+              </Typography>
+            );
           return (
             <Button
               size="small"
@@ -365,9 +380,9 @@ export default function ExpensesClient({ list, summary, state, categories, openS
                 <Tooltip
                   title={
                     e.register?.status === "CLOSED"
-                      ? "Paid from a closed shift — record a deposit instead"
+                      ? "Paid from a closed day. Record a deposit instead."
                       : e.locked
-                        ? "On another cashier's open shift"
+                        ? "On another cashier's open day"
                         : "Delete"
                   }
                 >
@@ -398,11 +413,10 @@ export default function ExpensesClient({ list, summary, state, categories, openS
   const topCategories = list.byCategory.slice(0, 4);
 
   return (
-    <Box sx={{ maxWidth: 1360 }}>
+    <>
       <PageHeader
-        overline="Money out"
         title="Expenses"
-        description="Running costs such as rent, salary, electricity, gas and water. Ingredients you buy (onion, oil, sauce, chicken) go in Purchases."
+        description="Rent, salary, electricity, gas and other running costs. Ingredients go in Purchases."
         actions={
           <>
             <Button variant="outlined" startIcon={<Tags size={18} />} onClick={() => setCatsOpen(true)}>
@@ -418,31 +432,13 @@ export default function ExpensesClient({ list, summary, state, categories, openS
         }
       />
 
-      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.5, mb: 2, position: "relative" }}>
-        <TextField
-          size="small"
-          placeholder="Search note or category"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          sx={{ minWidth: 240, bgcolor: "background.paper" }}
-          slotProps={{
-            htmlInput: { "aria-label": "Search expenses", maxLength: 80 },
-            input: {
-              startAdornment: (
-                <InputAdornment position="start">
-                  <Search size={16} />
-                </InputAdornment>
-              ),
-            },
-          }}
-        />
+      <FilterBar label="expenses" loading={navigating}>
+        <SearchField value={search} onChange={setSearch} placeholder="Search note or category" />
         <TextField
           select
-          size="small"
           label="Category"
           value={state.categoryId ?? ""}
           onChange={(e) => go({ categoryId: e.target.value === "" ? null : Number(e.target.value) })}
-          sx={{ minWidth: 180, bgcolor: "background.paper" }}
         >
           <MenuItem value="">All categories</MenuItem>
           {categories.map((c) => (
@@ -452,14 +448,7 @@ export default function ExpensesClient({ list, summary, state, categories, openS
             </MenuItem>
           ))}
         </TextField>
-        <TextField
-          select
-          size="small"
-          label="Paid by"
-          value={state.method ?? ""}
-          onChange={(e) => go({ method: (e.target.value || null) as ExpensePaymentMethod | null })}
-          sx={{ minWidth: 140, bgcolor: "background.paper" }}
-        >
+        <TextField select label="Paid by" value={state.method ?? ""} onChange={(e) => go({ method: (e.target.value || null) as ExpensePaymentMethod | null })}>
           <MenuItem value="">Any method</MenuItem>
           {EXPENSE_PAYMENT_METHODS.map((m) => (
             <MenuItem key={m} value={m}>
@@ -468,24 +457,20 @@ export default function ExpensesClient({ list, summary, state, categories, openS
           ))}
         </TextField>
         <DateField
-          size="small"
           label="From"
           clearable
-          fullWidth={false}
+
           value={state.from ?? ""}
           onChange={(v) => go({ from: v || null })}
           max={state.to ?? undefined}
-          sx={{ bgcolor: "background.paper", width: 190 }}
         />
         <DateField
-          size="small"
           label="To"
           clearable
-          fullWidth={false}
+
           value={state.to ?? ""}
           onChange={(v) => go({ to: v || null })}
           min={state.from ?? undefined}
-          sx={{ bgcolor: "background.paper", width: 190 }}
         />
         {filtered ? (
           <Button
@@ -497,43 +482,35 @@ export default function ExpensesClient({ list, summary, state, categories, openS
             Clear filters
           </Button>
         ) : null}
-        {navigating ? (
-          <LinearProgress aria-label="Loading expenses" sx={{ position: "absolute", left: 0, right: 0, bottom: -8, height: 2, borderRadius: 1 }} />
-        ) : null}
-      </Box>
+      </FilterBar>
 
-      <Paper
-        variant="outlined"
-        sx={{ p: 2, mb: 2, borderRadius: "14px", display: "flex", flexWrap: "wrap", alignItems: "center", gap: { xs: 2, md: 4 } }}
-        aria-label="Expense totals"
-      >
-        <Box>
-          <Typography variant="caption" sx={{ color: "text.secondary", fontWeight: 600 }}>
-            {filtered ? "Total (filtered)" : "Total (all time)"}
-          </Typography>
-          <Typography sx={{ fontSize: 26, fontWeight: 800, fontVariantNumeric: "tabular-nums", color: brand.redDark }}>
-            {formatBDT(list.totalAmount)}
-          </Typography>
-          <Typography variant="caption" sx={{ color: "text.secondary" }}>
-            {list.total} expense{list.total === 1 ? "" : "s"}
-          </Typography>
-        </Box>
+      <Box sx={{ display: "grid", gap: 1.75, mb: 2, gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(220px, 1fr) minmax(0, 2.4fr)" } }}>
+        <StatTile
+          label={filtered ? "Spent (matching)" : "Spent in total"}
+          value={formatBDT(list.totalAmount)}
+          caption={`${list.total} expense${list.total === 1 ? "" : "s"}`}
+          icon={<Wallet size={16} />}
+          tone="primary"
+        />
         {topCategories.length > 0 ? (
-          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
-            {topCategories.map((c) => (
-              <Chip
-                key={c.categoryId}
-                label={`${c.name} · ${formatBDT(c.amount)}`}
-                onClick={() => go({ categoryId: c.categoryId })}
-                sx={{ bgcolor: brand.creamDeep, fontWeight: 600 }}
-              />
-            ))}
-            {list.byCategory.length > topCategories.length ? (
-              <Chip variant="outlined" label={`+${list.byCategory.length - topCategories.length} more`} />
-            ) : null}
+          <Box sx={{ p: { xs: 1.75, sm: 2.25 }, borderRadius: "14px", border: `1px solid ${ui.line}`, bgcolor: ui.surface }}>
+            <Typography sx={{ fontSize: 13.5, fontWeight: 550, color: ui.muted, mb: 1 }}>Biggest categories</Typography>
+            <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+              {topCategories.map((c) => (
+                <Chip
+                  key={c.categoryId}
+                  label={`${c.name} · ${formatBDT(c.amount)}`}
+                  onClick={() => go({ categoryId: c.categoryId })}
+                  sx={{ height: 36, bgcolor: ui.sunken, ...tabular }}
+                />
+              ))}
+              {list.byCategory.length > topCategories.length ? (
+                <Box sx={{ alignSelf: "center", fontSize: 13.5, color: ui.muted }}>and {list.byCategory.length - topCategories.length} more</Box>
+              ) : null}
+            </Box>
           </Box>
         ) : null}
-      </Paper>
+      </Box>
 
       <Box sx={{ opacity: navigating ? 0.6 : 1, transition: "opacity 120ms" }}>
         <DataTable
@@ -542,52 +519,49 @@ export default function ExpensesClient({ list, summary, state, categories, openS
           data={list.rows}
           getRowId={(r) => String(r.id)}
           emptyState={
-            <Box sx={{ display: "grid", justifyItems: "center", gap: 1 }}>
-              <ReceiptText size={40} color={brand.muted} aria-hidden />
-              <Typography sx={{ fontWeight: 700 }}>{filtered ? "No expenses match these filters" : "No expenses yet"}</Typography>
-              <Typography variant="body2" sx={{ color: "text.secondary" }}>
-                {filtered ? "Try other filters or clear them." : "Record rent, utilities and other running costs to see true profit."}
-              </Typography>
-              {filtered ? null : (
-                <Button variant="contained" startIcon={<Plus size={18} />} onClick={() => openDialog(null)} sx={{ mt: 1 }}>
-                  Add expense
-                </Button>
-              )}
-            </Box>
+            filtered ? (
+              <EmptyState icon={<ReceiptText size={24} />} title="No expenses match these filters" hint="Try other filters or clear them." />
+            ) : (
+              <EmptyState
+                icon={<ReceiptText size={24} />}
+                title="No expenses yet"
+                hint="Record rent, utilities and other running costs to see the true profit."
+                action={
+                  <Button variant="contained" startIcon={<Plus size={18} />} onClick={() => openDialog(null)}>
+                    Add expense
+                  </Button>
+                }
+              />
+            )
           }
         />
-        {list.total > 0 ? (
-          <TablePagination
-            component="div"
-            count={list.total}
-            page={Math.min(state.page - 1, Math.max(0, Math.ceil(list.total / state.pageSize) - 1))}
-            rowsPerPage={state.pageSize}
-            rowsPerPageOptions={PAGE_SIZE_OPTIONS}
-            onPageChange={(_, p) => go({ page: p + 1 })}
-            onRowsPerPageChange={(e) => go({ pageSize: Number(e.target.value) as ExpensesUrlState["pageSize"] })}
-            labelRowsPerPage="Per page"
-          />
-        ) : null}
+        <Pager
+          total={list.total}
+          page={state.page}
+          pageSize={state.pageSize}
+          onPage={(page) => go({ page })}
+          onPageSize={(n) => go({ pageSize: n as ExpensesUrlState["pageSize"] })}
+        />
       </Box>
 
-      <Paper variant="outlined" sx={{ mt: 3, borderRadius: "14px", overflow: "hidden" }}>
-        <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2, p: 2, flexWrap: "wrap" }}>
-          <Typography variant="h6" sx={{ fontWeight: 700 }}>
-            Summary
-          </Typography>
-          <ToggleButtonGroup
-            size="small"
-            exclusive
+      <Panel
+        flush
+        title="Summary"
+        sx={{ mt: 2.5 }}
+        action={
+          <Segmented
+            ariaLabel="Summary period"
             value={state.summary}
-            onChange={(_, v) => v && go({ summary: v, page: state.page })}
-            aria-label="Summary period"
-          >
-            <ToggleButton value="daily">Daily</ToggleButton>
-            <ToggleButton value="monthly">Monthly</ToggleButton>
-          </ToggleButtonGroup>
-        </Box>
+            onChange={(summary) => go({ summary, page: state.page })}
+            options={[
+              { value: "daily", label: "By day" },
+              { value: "monthly", label: "By month" },
+            ]}
+          />
+        }
+      >
         <SummaryTable rows={summary} mode={state.summary} />
-      </Paper>
+      </Panel>
 
       {dialog ? (
         <ExpenseForm
@@ -599,13 +573,13 @@ export default function ExpensesClient({ list, summary, state, categories, openS
           onClose={() => setDialog(null)}
           onSaved={(row, created) => {
             setDialog(null);
-            setToast({ severity: "success", message: created ? `Expense #${row.id} added` : `Expense #${row.id} saved` });
+            toast({ severity: "success", message: created ? `Expense #${row.id} added` : `Expense #${row.id} saved` });
             router.refresh();
           }}
         />
       ) : null}
 
-      {catsOpen ? <CategoriesDialog categories={categories} onClose={() => setCatsOpen(false)} toast={setToast} /> : null}
+      {catsOpen ? <CategoriesDialog categories={categories} onClose={() => setCatsOpen(false)} toast={toast} /> : null}
 
       <ConfirmDialog
         open={toDelete !== null}
@@ -617,7 +591,7 @@ export default function ExpensesClient({ list, summary, state, categories, openS
                 {toDelete.categoryName} · {formatBDT(toDelete.amount)}
               </strong>{" "}
               on {fmtYmd(toDelete.date)} will be removed from the list and totals.
-              {toDelete.register ? " Its cash will be put back on the open shift." : ""}
+              {toDelete.register ? " Its cash will be put back in the till." : ""}
             </>
           ) : null
         }
@@ -629,26 +603,13 @@ export default function ExpensesClient({ list, summary, state, categories, openS
           const e = toDelete;
           if (!e) return;
           startBusy(async () => {
-            const r = await call(() => deleteExpenseAction({ id: e.id }));
-            setToast(r.ok ? { severity: "success", message: `Expense #${e.id} deleted` } : { severity: "error", message: r.error });
+            const r = await callAction(() => deleteExpenseAction({ id: e.id }));
+            toast(r.ok ? { severity: "success", message: `Expense #${e.id} deleted` } : { severity: "error", message: r.error });
             setToDelete(null);
             if (r.ok) router.refresh();
           });
         }}
       />
-
-      <Snackbar
-        open={toast !== null}
-        autoHideDuration={4000}
-        onClose={(_, reason) => reason !== "clickaway" && setToast(null)}
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-      >
-        {toast ? (
-          <Alert severity={toast.severity} variant="filled" onClose={() => setToast(null)} sx={{ width: "100%" }}>
-            {toast.message}
-          </Alert>
-        ) : undefined}
-      </Snackbar>
-    </Box>
+    </>
   );
 }

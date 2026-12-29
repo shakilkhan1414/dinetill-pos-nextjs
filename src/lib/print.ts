@@ -3,7 +3,6 @@ import {
   buildReceipt,
   buildRefundSlip,
   buildTestPage,
-  RECEIPT_LOGO_URL,
   toHtml,
   type Line,
 } from "@/lib/receipt";
@@ -58,7 +57,6 @@ export async function printTicket(job: CreatePrintJobResult, deps: PrintDeps): P
     const html = toHtml(repeat(documentLines(job), copies), {
       paperWidthMm: printer.paperWidthMm,
       charsPerLine: printer.charsPerLine,
-      logoUrl: RECEIPT_LOGO_URL,
     });
     await (deps.browserPrint ?? browserPrint)(html);
     outcome = { status: "SUCCESS" };

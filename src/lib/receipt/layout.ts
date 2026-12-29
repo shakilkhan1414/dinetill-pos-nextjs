@@ -126,7 +126,7 @@ export function layout(lines: Line[], charsPerLine: number): LaidOutLine[] {
         break;
       case "logo":
       case "cut":
-        out.push({ kind: l.kind });
+        out.push(l);
         break;
     }
   }

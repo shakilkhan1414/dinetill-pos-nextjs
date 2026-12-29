@@ -5,6 +5,7 @@ import { computeTotals, type PricingSettings } from "@/server/pos/pricing";
 /** What the sample receipt needs from the shop: business info plus the configured tax / rounding. */
 export type SampleShop = PricingSettings & {
   name: string;
+  logoUrl: string | null;
   tagline: string | null;
   address: string | null;
   phone: string | null;
@@ -36,6 +37,7 @@ export function sampleReceipt(shop: SampleShop, now: Date = new Date()): Receipt
   return {
     shop: {
       name: shop.name,
+      logoUrl: shop.logoUrl,
       tagline: shop.tagline,
       address: shop.address,
       phone: shop.phone,

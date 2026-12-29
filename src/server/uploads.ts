@@ -4,9 +4,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DomainError } from "./errors";
 
-export type UploadKind = "categories" | "products";
+export type UploadKind = "categories" | "products" | "shop";
 /** Media kinds served by /media; `receipts` (expense receipts) are private to expenses.manage. */
-const KINDS: readonly string[] = ["categories", "products", "receipts"];
+const KINDS: readonly string[] = ["categories", "products", "shop", "receipts"];
 export const PRIVATE_MEDIA_KINDS: readonly string[] = ["receipts"];
 // The app folder, derived from this file (src/server/uploads.ts) so it does not depend on process.cwd().
 const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -102,7 +102,7 @@ export async function resolveMediaRealPath(segments: string[]): Promise<string |
   const file = resolveMediaPath(segments);
   if (!file) return null;
   try {
-    const [realRoot, realFile] = await Promise.all([realpath(uploadRoot()), realpath(file)]);
+    const [realRoot, realFile] = await Promise.all([realpath(/*turbopackIgnore: true*/ uploadRoot()), realpath(/*turbopackIgnore: true*/ file)]);
     const rel = path.relative(realRoot, realFile);
     if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) return null;
     return realFile;

@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import Decimal from "decimal.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { dhakaYmd } from "@/lib/dates";
@@ -19,8 +18,8 @@ import {
 } from "@/server/pos/orders";
 import type { PlaceOrderInput } from "@/server/pos/schemas";
 import { openShift } from "@/server/pos/shifts";
+import { canSell } from "../fixtures/actors";
 import { resetTestDb } from "../reset";
-
 /** A fixed far-future Dhaka day so invoice numbers are deterministic. */
 const NOW = new Date("2031-03-15T06:00:00Z");
 const YMD = dhakaYmd(NOW);
@@ -28,7 +27,7 @@ const YMD = dhakaYmd(NOW);
 let admin: AuthUser;
 let manager: AuthUser;
 let cashier: AuthUser;
-let wings5: number; // Crispy Chicken Wings 5 pcs (has a recipe)
+let wings5: number; // Crispy Chicken Wings 5 pcs
 let wings8: number;
 let coke: number;
 
@@ -69,8 +68,8 @@ const baseOrder = (extra: Partial<PlaceOrderInput> = {}): PlaceOrderInput => ({
 
 beforeAll(async () => {
   await resetTestDb();
-  admin = await user("admin");
-  manager = await user("manager");
+  admin = canSell(await user("admin"));
+  manager = canSell(await user("manager"));
   cashier = await user("cashier");
   wings5 = await variantId("crispy-chicken-wings", "5 pcs");
   wings8 = await variantId("crispy-chicken-wings", "8 pcs");
@@ -154,8 +153,8 @@ describe("getSellableMenu", () => {
 });
 
 describe("placeOrder without a shift", () => {
-  it("is blocked with 'Open your shift first' when the setting requires it", async () => {
-    await expectDomainError(placeOrder(prisma, admin, baseOrder(), NOW), "Open your shift first");
+  it("is blocked with a clear message when the setting requires it", async () => {
+    await expectDomainError(placeOrder(prisma, admin, baseOrder(), NOW), "Start your day at the till first");
   });
 });
 
@@ -366,13 +365,13 @@ describe("order lifecycle", () => {
     await expectDomainError(removeItem(prisma, manager, o.id, taco.id), /cancel/i);
   });
 
-  it("setOrderStatus moves through the open states and is audited", async () => {
+  it("setOrderStatus moves through the open states", async () => {
     const o = await placeOrder(prisma, cashier, baseOrder(), NOW);
     const s = await setOrderStatus(prisma, cashier, o.id, "PREPARING");
     expect(s.status).toBe("PREPARING");
   });
 
-  it("setOrderStatus is forward-only: skipping ahead and repeating are fine, going back is rejected and not audited", async () => {
+  it("setOrderStatus is forward-only: skipping ahead and repeating are fine, going back is rejected", async () => {
     const o = await placeOrder(prisma, cashier, baseOrder(), NOW);
     expect((await setOrderStatus(prisma, cashier, o.id, "READY")).status).toBe("READY"); // skip ahead
     expect((await setOrderStatus(prisma, cashier, o.id, "READY")).status).toBe("READY"); // no-op
@@ -394,11 +393,6 @@ describe("order lifecycle", () => {
     expect(await rejection(cancelOrder(prisma, cashier, b.id, { reason: "too late" }))).toBeInstanceOf(ForbiddenError);
     await cancelOrder(prisma, manager, b.id, { reason: "kitchen agreed" });
     expect((await prisma.order.findUniqueOrThrow({ where: { id: b.id } })).status).toBe("CANCELLED");
-  });
-
-  it("cancel without foodPrepared writes no stock movements", async () => {
-    const o = await placeOrder(prisma, cashier, baseOrder(), NOW);
-    await cancelOrder(prisma, manager, o.id, { reason: "Wrong order" });
   });
 
   it("discount above the cashier's limit is refused (field discount); within limit is fine", async () => {
@@ -451,6 +445,7 @@ describe("order lifecycle", () => {
   });
 
   it("adding plain items to a manager-discounted order is not blocked by percent rounding", async () => {
+    await prisma.employee.updateMany({ where: { userId: manager.id }, data: { maxDiscountPercent: "20" } });
     const drinks = await prisma.category.findUniqueOrThrow({ where: { slug: "drinks" } });
     const p = await prisma.product.create({
       data: {

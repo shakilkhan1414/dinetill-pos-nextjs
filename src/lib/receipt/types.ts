@@ -7,17 +7,19 @@ export type Line =
   | { kind: "row"; left: string; right: string; bold?: boolean; size?: Size }
   | { kind: "separator"; char?: "-" | "=" }
   | { kind: "feed"; lines?: number }
-  | { kind: "logo" }
+  | { kind: "logo"; src: string }
   | { kind: "cut" };
 
 /** A physical printed line (`text` already fits the columns for its size). */
 export type TextOut = { text: string; align: Align; bold: boolean; size: Size };
-export type LaidOutLine = TextOut | { kind: "logo" } | { kind: "cut" } | { kind: "feed"; lines: number };
+export type LaidOutLine = TextOut | { kind: "logo"; src: string } | { kind: "cut" } | { kind: "feed"; lines: number };
 
 /** Amounts are 2dp decimal strings, formatted but never recomputed here. */
 export type ReceiptData = {
   shop: {
     name: string;
+    /** The shop's own logo (`/media/shop/…`), printed above the name. */
+    logoUrl?: string | null;
     tagline?: string | null;
     address?: string | null;
     phone?: string | null;
@@ -34,11 +36,16 @@ export type ReceiptData = {
   orderType: string;
   tableNo?: string | null;
   customerName?: string | null;
+  customerPhone?: string | null;
+  deliveryAddress?: string | null;
   items: {
     name: string;
     variant: string;
     quantity: number;
+    /** Including the add-ons. */
     unitPrice: string;
+    /** Add-ons, one row each. */
+    extras?: string[];
     lineTotal: string;
     /** Before the item discount (unitPrice × qty); shown instead of lineTotal when given. */
     gross?: string;
@@ -50,8 +57,10 @@ export type ReceiptData = {
   tax: string;
   /** e.g. "VAT 5%" or "Incl. VAT 5%"; default "Tax". */
   taxLabel?: string;
-  /** Takeaway service charge; a row is added when non-zero. */
+  /** Packaging, service charge and delivery fee; a row each when non-zero. */
   packaging?: string;
+  serviceCharge?: string;
+  deliveryCharge?: string;
   /** Grand-total rounding; a row is added when non-zero. */
   rounding?: string;
   total: string;
@@ -86,7 +95,7 @@ export type KitchenTicketData = {
   tableNo?: string | null;
   customerName?: string | null;
   cashierName: string;
-  items: { name: string; variant: string; quantity: number }[];
+  items: { name: string; variant: string; quantity: number; extras?: string[]; note?: string | null }[];
   orderNote?: string | null;
   isReprint?: boolean;
 };

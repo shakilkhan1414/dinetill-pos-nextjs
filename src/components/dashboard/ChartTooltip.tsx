@@ -1,6 +1,6 @@
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
-import { brand } from "@/theme/theme";
+import { ui } from "@/theme/tokens";
 
 export type TooltipRow = { label: string; value: string; color?: string };
 
@@ -9,10 +9,10 @@ export default function ChartTooltip({ title, rows }: { title: string; rows: Too
   return (
     <Box
       sx={{
-        bgcolor: "#FFFFFF",
-        border: `1px solid ${brand.line}`,
+        bgcolor: ui.surface,
+        border: `1px solid ${ui.line}`,
         borderRadius: "10px",
-        boxShadow: "0 8px 24px rgba(43,37,35,0.12)",
+        boxShadow: ui.shadowMd,
         px: 1.5,
         py: 1.25,
         minWidth: 160,

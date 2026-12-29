@@ -9,6 +9,9 @@ const line = (key: string, variantId: number, quantity: number): CartLine => ({
   productName: "Taco",
   variantName: "5 pcs",
   unitPrice: "100.00",
+  modifierIds: [],
+  modifiers: [],
+  note: "",
   quantity,
   itemDiscount: "",
 });

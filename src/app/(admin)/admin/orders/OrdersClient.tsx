@@ -1,20 +1,14 @@
 "use client";
 
-import { PAGE_SIZE_OPTIONS } from "@/lib/page-size";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import type { ColumnDef } from "@tanstack/react-table";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Alert from "@mui/material/Alert";
-import InputAdornment from "@mui/material/InputAdornment";
-import LinearProgress from "@mui/material/LinearProgress";
 import MenuItem from "@mui/material/MenuItem";
-import Snackbar from "@mui/material/Snackbar";
-import TablePagination from "@mui/material/TablePagination";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { ReceiptText, Search } from "lucide-react";
+import { ReceiptText } from "lucide-react";
 import DataTable from "@/components/admin/DataTable";
 import PageHeader from "@/components/admin/PageHeader";
 import DateRangeFilter from "@/components/dashboard/DateRangeFilter";
@@ -26,14 +20,13 @@ import { usePrinting } from "@/components/pos/use-printing";
 import { ORDER_DATE_FILTER_CAPTION } from "@/lib/copy";
 import { formatBDT } from "@/lib/money";
 import type { OrderDetail, OrderListRow, OrderListTotals } from "@/server/orders/queries";
-import {
-  ordersUrlParams,
-  PAYMENT_METHODS,
-  SEARCH_MAX,
-  type OrdersUrlState,
-  type PageSize,
-} from "@/server/orders/schemas";
-import { brand } from "@/theme/theme";
+import { ordersUrlParams, PAYMENT_METHODS, type OrdersUrlState, type PageSize } from "@/server/orders/schemas";
+import { ui } from "@/theme/tokens";
+import FilterBar from "@/components/admin/FilterBar";
+import Pager from "@/components/admin/Pager";
+import EmptyState from "@/components/ui/EmptyState";
+import SearchField from "@/components/ui/SearchField";
+import { useToast } from "@/components/ui/Toast";
 import OrderDetailDrawer, { fmtDateTime, OrderChip, orderPlace } from "./OrderDetailDrawer";
 
 const STATUS_OPTIONS: { value: OrdersUrlState["status"]; label: string }[] = [
@@ -66,7 +59,7 @@ export default function OrdersClient({ rows, total, totals, state, range, cashie
   // Refund / cancel dialogs: the order stays set while a dialog animates closed.
   const [action, setAction] = useState<{ kind: "refund" | "cancel"; order: OrderDetail; reload: () => void } | null>(null);
   const [actionOpen, setActionOpen] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const toast = useToast();
   const openAction = (kind: "refund" | "cancel") => (order: OrderDetail, reload: () => void) => {
     setAction({ kind, order, reload });
     setActionOpen(true);
@@ -75,7 +68,7 @@ export default function OrdersClient({ rows, total, totals, state, range, cashie
   const changed = (message: string) => {
     action?.reload();
     router.refresh();
-    setToast(message);
+    toast({ severity: "success", message });
   };
 
   const go = (next: Partial<OrdersUrlState>) => {
@@ -100,7 +93,7 @@ export default function OrdersClient({ rows, total, totals, state, range, cashie
         header: "Invoice",
         cell: ({ row }) => (
           <Box sx={{ minWidth: 0 }}>
-            <Typography sx={{ fontWeight: 800, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{row.original.invoiceNo}</Typography>
+            <Typography sx={{ fontWeight: 700, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{row.original.invoiceNo}</Typography>
             <Typography variant="caption" sx={{ color: "text.secondary" }}>
               {orderPlace(row.original)}
             </Typography>
@@ -120,7 +113,7 @@ export default function OrdersClient({ rows, total, totals, state, range, cashie
         accessorKey: "cashierName",
         header: "Cashier",
         meta: { hideOnMobile: true },
-        cell: ({ getValue }) => <Typography variant="body2">{getValue<string>()}</Typography>,
+        cell: ({ getValue }) => getValue<string>(),
       },
       {
         accessorKey: "itemCount",
@@ -160,7 +153,7 @@ export default function OrdersClient({ rows, total, totals, state, range, cashie
               {formatBDT(row.original.total)}
             </Typography>
             {Number(row.original.refundedAmount) > 0 ? (
-              <Typography variant="caption" sx={{ color: brand.redDark, whiteSpace: "nowrap" }}>
+              <Typography variant="caption" sx={{ color: ui.bad, whiteSpace: "nowrap" }}>
                 −{formatBDT(row.original.refundedAmount)} refunded
               </Typography>
             ) : null}
@@ -175,11 +168,10 @@ export default function OrdersClient({ rows, total, totals, state, range, cashie
   const keep = ordersUrlParams({ ...state, search, page: 1 });
 
   return (
-    <Box sx={{ maxWidth: 1360 }}>
+    <>
       <PageHeader
-        overline="Sales"
         title="Orders"
-        description="Every order of this branch — search by invoice, customer or table. Dates are when the order was opened (Dhaka time)."
+        description="Search by invoice, customer, phone or table. Tap an order for its details, refund or reprint."
       />
 
       <Box sx={{ mb: 2 }}>
@@ -189,31 +181,13 @@ export default function OrdersClient({ rows, total, totals, state, range, cashie
         </Typography>
       </Box>
 
-      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.5, mb: 2, position: "relative" }}>
-        <TextField
-          size="small"
-          placeholder="Invoice, customer or table"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          sx={{ flex: "1 1 240px", maxWidth: 360, bgcolor: "background.paper" }}
-          slotProps={{
-            htmlInput: { "aria-label": "Search orders", maxLength: SEARCH_MAX },
-            input: {
-              startAdornment: (
-                <InputAdornment position="start">
-                  <Search size={16} />
-                </InputAdornment>
-              ),
-            },
-          }}
-        />
+      <FilterBar label="orders" loading={navigating}>
+        <SearchField value={search} onChange={setSearch} placeholder="Invoice, customer or table" />
         <TextField
           select
-          size="small"
           label="Cashier"
           value={state.cashierId ?? ""}
           onChange={(e) => go({ cashierId: e.target.value === "" ? null : Number(e.target.value) })}
-          sx={{ minWidth: 170, bgcolor: "background.paper" }}
         >
           <MenuItem value="">All cashiers</MenuItem>
           {cashiers.map((c) => (
@@ -224,11 +198,9 @@ export default function OrdersClient({ rows, total, totals, state, range, cashie
         </TextField>
         <TextField
           select
-          size="small"
           label="Payment"
           value={state.method ?? ""}
           onChange={(e) => go({ method: (e.target.value || null) as OrdersUrlState["method"] })}
-          sx={{ minWidth: 150, bgcolor: "background.paper" }}
         >
           <MenuItem value="">All methods</MenuItem>
           {PAYMENT_METHODS.map((m) => (
@@ -239,11 +211,9 @@ export default function OrdersClient({ rows, total, totals, state, range, cashie
         </TextField>
         <TextField
           select
-          size="small"
           label="Status"
           value={state.status ?? ""}
           onChange={(e) => go({ status: (e.target.value || null) as OrdersUrlState["status"] })}
-          sx={{ minWidth: 170, bgcolor: "background.paper" }}
         >
           {STATUS_OPTIONS.map((s) => (
             <MenuItem key={s.value ?? "all"} value={s.value ?? ""}>
@@ -261,10 +231,7 @@ export default function OrdersClient({ rows, total, totals, state, range, cashie
             Clear filters
           </Button>
         ) : null}
-        {navigating ? (
-          <LinearProgress aria-label="Loading orders" sx={{ position: "absolute", left: 0, right: 0, bottom: -8, height: 2, borderRadius: 1 }} />
-        ) : null}
-      </Box>
+      </FilterBar>
 
       <Box sx={{ opacity: navigating ? 0.6 : 1, transition: "opacity 120ms" }}>
         <DataTable
@@ -287,7 +254,7 @@ export default function OrdersClient({ rows, total, totals, state, range, cashie
               <Box>
                 <span>{formatBDT(totals.total)}</span>
                 {Number(totals.refunded) > 0 ? (
-                  <Typography variant="caption" component="div" sx={{ color: brand.redDark, fontWeight: 500 }}>
+                  <Typography variant="caption" component="div" sx={{ color: ui.bad, fontWeight: 500 }}>
                     −{formatBDT(totals.refunded)} refunded
                   </Typography>
                 ) : null}
@@ -298,28 +265,9 @@ export default function OrdersClient({ rows, total, totals, state, range, cashie
           onRowClick={(r) => setOpenId(r.id)}
           rowLabel={(r) => `Open order ${r.invoiceNo}`}
           rowSx={(r) => (r.status === "CANCELLED" ? { "& td": { color: "text.secondary" } } : undefined)}
-          emptyState={
-            <Box sx={{ display: "grid", justifyItems: "center", gap: 1 }}>
-              <ReceiptText size={40} color={brand.muted} aria-hidden />
-              <Typography sx={{ fontWeight: 700 }}>{filtered ? "No orders match these filters" : "No orders in this period"}</Typography>
-              <Typography variant="body2" sx={{ color: "text.secondary" }}>
-                {filtered ? "Try another search or clear the filters." : "Pick another date range above."}
-              </Typography>
-            </Box>
-          }
+          emptyState={<EmptyState icon={<ReceiptText size={24} />} title={filtered ? "No orders match these filters" : "No orders in this period"} hint={filtered ? "Try another search or clear the filters." : "Pick another date range above."} />}
         />
-        {total > 0 ? (
-          <TablePagination
-            component="div"
-            count={total}
-            page={Math.min(state.page - 1, Math.max(0, Math.ceil(total / state.pageSize) - 1))}
-            rowsPerPage={state.pageSize}
-            rowsPerPageOptions={PAGE_SIZE_OPTIONS}
-            onPageChange={(_, p) => go({ page: p + 1, search: state.search })}
-            onRowsPerPageChange={(e) => go({ pageSize: Number(e.target.value) as PageSize, search: state.search })}
-            labelRowsPerPage="Per page"
-          />
-        ) : null}
+        <Pager total={total} page={state.page} pageSize={state.pageSize} onPage={(page) => go({ page, search: state.search })} onPageSize={(n) => go({ pageSize: n as PageSize, search: state.search })} />
       </Box>
 
       <OrderDetailDrawer
@@ -329,8 +277,8 @@ export default function OrdersClient({ rows, total, totals, state, range, cashie
         canPrint={can.print}
         canCancel={can.cancel}
         canRefund={can.refund}
-        onCancel={can.cancel ? openAction("cancel") : undefined}
-        onRefund={can.refund ? openAction("refund") : undefined}
+        onCancel={openAction("cancel")}
+        onRefund={openAction("refund")}
       />
       <RefundDialog
         order={action?.kind === "refund" ? action.order : null}
@@ -350,18 +298,6 @@ export default function OrdersClient({ rows, total, totals, state, range, cashie
         onClose={() => setActionOpen(false)}
         onCancelled={() => changed(`Order ${action?.order.invoiceNo ?? ""} cancelled`)}
       />
-      <Snackbar
-        open={toast !== null}
-        autoHideDuration={4000}
-        onClose={(_, reason) => reason !== "clickaway" && setToast(null)}
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-      >
-        {toast ? (
-          <Alert severity="success" variant="filled" onClose={() => setToast(null)} sx={{ width: "100%" }}>
-            {toast}
-          </Alert>
-        ) : undefined}
-      </Snackbar>
-    </Box>
+    </>
   );
 }

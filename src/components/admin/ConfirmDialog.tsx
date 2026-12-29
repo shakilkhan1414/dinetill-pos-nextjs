@@ -44,7 +44,7 @@ export default function ConfirmDialog({
       aria-labelledby="confirm-dialog-title"
       aria-describedby="confirm-dialog-message"
     >
-      <DialogTitle id="confirm-dialog-title" sx={{ fontWeight: 700 }}>
+      <DialogTitle id="confirm-dialog-title">
         {title}
       </DialogTitle>
       <DialogContent>
@@ -52,8 +52,9 @@ export default function ConfirmDialog({
           {message}
         </DialogContentText>
       </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2.5 }}>
-        <Button onClick={onClose} disabled={loading} color="inherit">
+      <DialogActions>
+        {/* The safe choice has the focus, so a stray Enter never deletes anything. */}
+        <Button autoFocus onClick={onClose} disabled={loading} color="inherit">
           {cancelLabel}
         </Button>
         <Button

@@ -2,12 +2,26 @@ import { describe, expect, it } from "vitest";
 import {
   buildPayInput,
   discountChanged,
+  keypadPress,
   paymentPreview,
   quickCashOptions,
   type TenderRow,
 } from "@/components/pos/payment-form";
 
 const KEY = "11111111-1111-4111-8111-111111111111";
+
+describe("keypadPress", () => {
+  const type = (keys: string) => [...keys].reduce((a, k) => keypadPress(a, (k === "<" ? "back" : k) as never), "");
+  it("types an amount with at most two decimals", () => {
+    expect(type("1250")).toBe("1250");
+    expect(type("12.345")).toBe("12.34");
+    expect(type(".5")).toBe("0.5");
+    expect(type("1..5")).toBe("1.5");
+    expect(type("007")).toBe("7");
+    expect(type("120<<5")).toBe("15");
+    expect(type("<")).toBe("");
+  });
+});
 
 describe("quickCashOptions", () => {
   it("offers exact, next ৳50, next ৳100, ৳500 and ৳1000 for ৳320", () => {

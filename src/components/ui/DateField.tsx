@@ -12,7 +12,7 @@ import type { SxProps, Theme } from "@mui/material/styles";
 import Typography from "@mui/material/Typography";
 import dayjs, { type Dayjs } from "dayjs";
 import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
-import { brand } from "@/theme/theme";
+import { ui } from "@/theme/tokens";
 
 const ISO = "YYYY-MM-DD";
 const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
@@ -153,18 +153,18 @@ export default function DateField({
               width: 304,
               borderRadius: "18px",
               border: 1,
-              borderColor: brand.line,
-              boxShadow: "0 18px 44px rgba(43,37,35,0.22)",
+              borderColor: ui.line,
+              boxShadow: ui.shadowMd,
               overflow: "hidden",
             },
           },
         }}
       >
-        <Box sx={{ background: `linear-gradient(135deg, ${brand.red} 0%, ${brand.redDark} 100%)`, color: "#fff", px: 2, py: 1.5 }}>
+        <Box sx={{ bgcolor: ui.primary, color: "#fff", px: 2, py: 1.5 }}>
           <Typography sx={{ fontSize: 12, fontWeight: 700, opacity: 0.8, letterSpacing: 0.6, textTransform: "uppercase" }}>
             {label}
           </Typography>
-          <Typography sx={{ fontFamily: "var(--font-display), Georgia, serif", fontSize: 24, fontWeight: 700, lineHeight: 1.2 }}>
+          <Typography sx={{ fontSize: 24, fontWeight: 700, lineHeight: 1.2 }}>
             {selected ? selected.format("ddd, D MMM YYYY") : "Pick a date"}
           </Typography>
         </Box>
@@ -181,7 +181,7 @@ export default function DateField({
             <ButtonBase
               onClick={() => setMode((m) => (m === "days" ? "months" : "days"))}
               aria-label="Switch between days and months"
-              sx={{ flex: 1, py: 0.5, borderRadius: "10px", fontWeight: 800, fontSize: 15, "&:hover": { bgcolor: brand.cream } }}
+              sx={{ flex: 1, py: 0.5, borderRadius: "10px", fontWeight: 800, fontSize: 15, "&:hover": { bgcolor: ui.sunken } }}
             >
               {mode === "days" ? view.format("MMMM YYYY") : view.format("YYYY")}
             </ButtonBase>
@@ -225,10 +225,10 @@ export default function DateField({
                         fontWeight: isSel || isToday ? 800 : 600,
                         fontVariantNumeric: "tabular-nums",
                         color: isSel ? "#fff" : !inMonth ? "text.disabled" : "text.primary",
-                        bgcolor: isSel ? brand.red : "transparent",
+                        bgcolor: isSel ? ui.primary : "transparent",
                         boxShadow: isSel ? "0 6px 14px rgba(142,44,30,0.32)" : "none",
-                        border: isToday && !isSel ? `1.5px solid ${brand.saffron}` : "1.5px solid transparent",
-                        "&:hover": { bgcolor: isSel ? brand.redDark : brand.creamDeep },
+                        border: isToday && !isSel ? `1.5px solid ${ui.accent}` : "1.5px solid transparent",
+                        "&:hover": { bgcolor: isSel ? ui.bad : ui.sunken },
                         "&.Mui-disabled": { opacity: 0.3 },
                       }}
                     >
@@ -258,8 +258,8 @@ export default function DateField({
                       fontWeight: 700,
                       fontSize: 14,
                       color: isCur ? "#fff" : "text.primary",
-                      bgcolor: isCur ? brand.red : brand.cream,
-                      "&:hover": { bgcolor: isCur ? brand.redDark : brand.creamDeep },
+                      bgcolor: isCur ? ui.primary : ui.sunken,
+                      "&:hover": { bgcolor: isCur ? ui.bad : ui.sunken },
                       "&.Mui-disabled": { opacity: 0.3 },
                     }}
                   >

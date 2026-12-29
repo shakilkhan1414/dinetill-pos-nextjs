@@ -5,22 +5,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { runAction, type ActionResult } from "@/server/action";
 import { createPrintJob, reportPrintJob, type CreatePrintJobResult, type PrintJobView } from "@/server/printing/jobs";
-import {
-  createPrinter,
-  deletePrinter,
-  setDefaultPrinter,
-  updatePrinter,
-  updatePrintSettings,
-  type PrinterConfig,
-  type PrintSettings,
-} from "@/server/printing/printers";
-import {
-  printJobReportInput,
-  printSettingsInput,
-  type PrinterInput,
-  type PrintJobReportInput,
-  type PrintSettingsInput,
-} from "@/server/printing/schemas";
+import { createPrinter, deletePrinter, setDefaultPrinter, updatePrinter, updatePrintSettings, type PrinterConfig, type PrintSettings } from "@/server/printing/printers";
+import { printJobReportInput, printSettingsInput, type PrinterInput, type PrintJobReportInput, type PrintSettingsInput } from "@/server/printing/schemas";
 
 /**
  * Printer admin actions (`printers.manage`). Inputs are validated by the

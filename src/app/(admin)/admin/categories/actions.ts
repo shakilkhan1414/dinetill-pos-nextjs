@@ -5,14 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { runAction, type ActionResult } from "@/server/action";
-import {
-  createCategory,
-  deleteCategory,
-  reorderCategories,
-  setCategoryActive,
-  updateCategory,
-  type CategoryRow,
-} from "@/server/catalog/categories";
+import { createCategory, deleteCategory, reorderCategories, setCategoryActive, updateCategory, type CategoryRow } from "@/server/catalog/categories";
 import { categoryInput, idSchema } from "@/server/catalog/schemas";
 import { resolveMediaPath, saveImage } from "@/server/uploads";
 

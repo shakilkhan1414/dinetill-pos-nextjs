@@ -18,7 +18,7 @@ import "./finance-reports";
 const ITEM_COLUMNS: ReportColumn[] = [
   { key: "category", label: "Category", kind: "text" },
   { key: "product", label: "Product", kind: "text", width: 2 },
-  { key: "variant", label: "Variant", kind: "text" },
+  { key: "variant", label: "Size", kind: "text" },
   { key: "piecesPerUnit", label: "Pieces per unit", kind: "number", align: "right" },
   { key: "orders", label: "Orders", kind: "number", align: "right" },
   { key: "quantity", label: "Quantity", kind: "number", align: "right" },
@@ -32,11 +32,11 @@ const ITEM_COLUMNS: ReportColumn[] = [
 
 const sum = (rows: ReportRow[], key: string) => rows.reduce((s, r) => s + Number(r[key] ?? 0), 0);
 
-/** Report 7: the Phase 5 Item Sales Report (product table) as a framework report. */
+/** Report 7: the item sales report's product table as a framework report. */
 export const piecesSold: ReportDefinition = {
   slug: "item-pieces",
-  title: "Item Sales Report",
-  description: "Pieces sold, orders and revenue by product and variant (the Phase 5 item sales report).",
+  title: "Item sales",
+  description: "Pieces sold, orders and revenue for every product and size.",
   group: "Sales",
   permission: "reports.sales",
   async run(db, user, p) {

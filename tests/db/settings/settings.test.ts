@@ -17,7 +17,7 @@ import { computeTotals } from "@/server/pos/pricing";
 import type { PlaceOrderInput } from "@/server/pos/schemas";
 import { openShift } from "@/server/pos/shifts";
 import { getBackupStatus } from "@/server/settings/backup";
-import { getSettings, updateSettings } from "@/server/settings/settings";
+import { getSettings, setShopLogo, updateSettings } from "@/server/settings/settings";
 import { resetTestDb } from "../reset";
 
 const DAY1 = new Date("2032-02-10T06:00:00Z");
@@ -64,6 +64,17 @@ afterAll(async () => {
   await resetTestDb();
 });
 
+describe("shop logo", () => {
+  it("is set, replaced and removed, returning the image it replaced; managers may not", async () => {
+    await expect(setShopLogo(prisma, manager, "/media/shop/x.png")).rejects.toBeInstanceOf(ForbiddenError);
+    expect(await setShopLogo(prisma, admin, "/media/shop/a.png")).toBeNull();
+    expect((await getSettings(prisma, admin)).logo).toBe("/media/shop/a.png");
+    expect(await setShopLogo(prisma, admin, null)).toBe("/media/shop/a.png");
+    await expect(updateSettings(prisma, admin, { logo: "https://example.com/x.png" } as never)).rejects.toBeInstanceOf(ZodError);
+    expect((await getSettings(prisma, admin)).logo).toBeNull();
+  });
+});
+
 describe("permissions", () => {
   it("only settings.manage may read or write settings and the backup status", async () => {
     expect(admin.permissions).toContain("settings.manage");
@@ -91,7 +102,7 @@ describe("getSettings / updateSettings", () => {
   });
 
 
-  it("an unchanged save is a no-op (no audit row)", async () => {
+  it("an unchanged save is a no-op", async () => {
     const s = await getSettings(prisma, admin);
     await updateSettings(prisma, admin, { shopName: s.shopName, taxRate: s.taxRate });
     await updateSettings(prisma, admin, {});
@@ -110,7 +121,7 @@ describe("Review Focus 4 — settings change only the next order / invoice / pas
 
     // Next computeTotals input comes from the DB at use time.
     const s = await loadSettings(prisma, admin.branchId);
-    expect(pricingSettingsOf(s)).toEqual({ taxEnabled: true, taxRate: "7.5", taxInclusive: false, totalRounding: 5 });
+    expect(pricingSettingsOf(s)).toEqual({ taxEnabled: true, taxRate: "7.5", taxInclusive: false, totalRounding: 5, serviceChargeRate: "0.00", deliveryCharge: "0.00", takeawayChargePerItem: "0.00" });
     const preview = computeTotals([{ unitPrice: "260", quantity: 1, itemDiscount: "0" }], { type: "NONE", value: "0" }, pricingSettingsOf(s));
     expect(preview.taxAmount).toBe("19.50");
 

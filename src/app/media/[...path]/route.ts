@@ -5,7 +5,7 @@ import { requirePermission } from "@/lib/rbac/guard";
 import { toHttpError } from "@/server/http";
 import { PRIVATE_MEDIA_KINDS, resolveMediaPath, resolveMediaRealPath } from "@/server/uploads";
 
-// Product/category images are public on purpose (shown on the POS and the login-free shell). Expense receipts are private: expenses.manage, and only
+// Product, category and shop logo images are public on purpose (shown on the POS and the login-free shell). Expense receipts are private: expenses.manage, and only
 // for a receipt attached to an expense of the user's own branch.
 const TYPES: Record<string, string> = {
   ".jpg": "image/jpeg",

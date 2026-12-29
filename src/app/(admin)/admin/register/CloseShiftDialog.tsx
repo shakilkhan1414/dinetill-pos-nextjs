@@ -19,7 +19,7 @@ import { newIdempotencyKey } from "@/components/pos/cart-store";
 import { formatBDT } from "@/lib/money";
 import { closeShiftInput, DENOMINATIONS, sumDenominations } from "@/server/register/schemas";
 import type { CloseShiftResult } from "@/server/register/sessions";
-import { brand } from "@/theme/theme";
+import { ui } from "@/theme/tokens";
 
 export type ClosingSession = { id: number; registerName: string; userName?: string; openedAt: Date | string };
 
@@ -36,16 +36,16 @@ type Props = {
   onError?: (message: string) => void;
 };
 
-const NETWORK_ERROR = "Couldn't reach the server. Check the connection and try again — the day is closed only once.";
+const RETRY_SAFE = "Couldn't reach the server. Check the connection and try again: the day is closed only once.";
 const timeFmt = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dhaka" });
 
-/** Signed difference with its meaning: short (red), over (saffron) or balanced (green). */
+/** Signed difference with its meaning: short, over or balanced. */
 export function DifferenceText({ value, size = 15 }: { value: string; size?: number }) {
   const n = Number(value);
   const label = n < 0 ? "short" : n > 0 ? "over" : "balanced";
-  const color = n < 0 ? brand.redDark : n > 0 ? "#9A6A12" : "#2E6B2A";
+  const color = n < 0 ? ui.bad : n > 0 ? ui.warn : ui.good;
   return (
-    <Typography component="span" sx={{ color, fontWeight: 800, fontSize: size, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+    <Typography component="span" sx={{ color, fontWeight: 700, fontSize: size, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
       {n > 0 ? "+" : ""}
       {formatBDT(value)} <Box component="span" sx={{ fontWeight: 600, fontSize: "0.85em" }}>({label})</Box>
     </Typography>
@@ -144,7 +144,7 @@ export default function CloseShiftDialog({ open, session, expectedBalance, pdfHr
         onError?.(res.error);
       }
     } catch {
-      setError(NETWORK_ERROR);
+      setError(RETRY_SAFE);
       setConfirming(false);
     } finally {
       setSaving(false);
@@ -154,7 +154,7 @@ export default function CloseShiftDialog({ open, session, expectedBalance, pdfHr
   const row = (label: string, value: ReactNode, strong = false) => (
     <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 2, py: 0.75 }}>
       <Typography sx={{ color: "text.secondary", fontWeight: strong ? 700 : 500 }}>{label}</Typography>
-      <Box sx={{ fontWeight: strong ? 800 : 600, fontVariantNumeric: "tabular-nums" }}>{value}</Box>
+      <Box sx={{ fontWeight: strong ? 700 : 600, fontVariantNumeric: "tabular-nums" }}>{value}</Box>
     </Box>
   );
 
@@ -165,7 +165,6 @@ export default function CloseShiftDialog({ open, session, expectedBalance, pdfHr
       maxWidth="sm"
       fullWidth
       aria-labelledby="close-shift-title"
-      slotProps={{ paper: { sx: { borderRadius: "22px" } } }}
     >
       <DialogTitle id="close-shift-title" sx={{ pb: 0.5 }}>
         {result ? "Day closed" : "End day"}
@@ -188,7 +187,7 @@ export default function CloseShiftDialog({ open, session, expectedBalance, pdfHr
               {row("Difference", <DifferenceText value={result.session.difference ?? "0"} size={17} />, true)}
             </Box>
             {result.unpaidOrders.length > 0 ? (
-              <Alert severity="warning" sx={{ borderRadius: "14px" }}>
+              <Alert severity="warning">
                 {result.unpaidOrders.length === 1 ? "1 order is" : `${result.unpaidOrders.length} orders are`} still open and unpaid:{" "}
                 {result.unpaidOrders
                   .slice(0, 8)
@@ -198,13 +197,13 @@ export default function CloseShiftDialog({ open, session, expectedBalance, pdfHr
               </Alert>
             ) : null}
           </DialogContent>
-          <DialogActions sx={{ px: 3, pb: 2.5 }}>
+          <DialogActions>
             {pdfHref ? (
               <Button href={pdfHref(result.session.id)} download variant="outlined" startIcon={<Download size={18} />}>
                 Download PDF
               </Button>
             ) : null}
-            <Button variant="contained" onClick={onClose} sx={{ minHeight: 44 }}>
+            <Button variant="contained" onClick={onClose}>
               Done
             </Button>
           </DialogActions>
@@ -212,7 +211,7 @@ export default function CloseShiftDialog({ open, session, expectedBalance, pdfHr
       ) : (
         <Box component="form" onSubmit={ask} noValidate>
           <DialogContent sx={{ pt: 1 }}>
-            <Typography variant="overline" sx={{ color: "text.secondary" }}>
+            <Typography component="h3" sx={{ mb: 1, fontSize: 14.5, fontWeight: 700 }}>
               Count the drawer
             </Typography>
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, columnGap: 2, rowGap: 0.75, mb: 2 }}>
@@ -220,7 +219,7 @@ export default function CloseShiftDialog({ open, session, expectedBalance, pdfHr
                 const n = Number(counts[d]) || 0;
                 return (
                   <Box key={d} sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
-                    <Typography sx={{ width: 64, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>৳{d}</Typography>
+                    <Typography sx={{ width: 64, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>৳{d}</Typography>
                     <IconButton size="small" aria-label={`One less ৳${d}`} onClick={() => bump(d, -1)} disabled={n === 0}>
                       <Minus size={16} />
                     </IconButton>
@@ -258,12 +257,12 @@ export default function CloseShiftDialog({ open, session, expectedBalance, pdfHr
                 (manual !== null
                   ? "Typed total (overrides the notes)"
                   : usePrefill
-                    ? "Expected cash — change it if the drawer differs"
-                    : "Filled from the notes above — or type the total")
+                    ? "The expected cash. Change it if the drawer differs."
+                    : "Added up from the notes above, or type the total")
               }
               slotProps={{
                 htmlInput: { inputMode: "decimal", maxLength: 13 },
-                input: { startAdornment: <InputAdornment position="start">৳</InputAdornment>, sx: { fontSize: 22, fontWeight: 800 } },
+                input: { startAdornment: <InputAdornment position="start">৳</InputAdornment>, sx: { "& input": { fontSize: 22, fontWeight: 700 } } },
               }}
             />
             {expectedBalance !== undefined ? (
@@ -282,17 +281,17 @@ export default function CloseShiftDialog({ open, session, expectedBalance, pdfHr
               slotProps={{ htmlInput: { maxLength: 500 } }}
             />
             {confirming ? (
-              <Alert severity="info" sx={{ mt: 2, borderRadius: "14px" }}>
+              <Alert severity="info" sx={{ mt: 2 }}>
                 End the day with <b>{formatBDT(counted || "0")}</b> counted? This can&apos;t be undone.
               </Alert>
             ) : null}
             {error ? (
-              <Alert severity="error" sx={{ mt: 2, borderRadius: "14px" }}>
+              <Alert severity="error" sx={{ mt: 2 }}>
                 {error}
               </Alert>
             ) : null}
           </DialogContent>
-          <DialogActions sx={{ px: 3, pb: 2.5 }}>
+          <DialogActions>
             <Button onClick={confirming ? () => setConfirming(false) : onClose} disabled={saving}>
               {confirming ? "Back" : "Cancel"}
             </Button>
@@ -302,12 +301,12 @@ export default function CloseShiftDialog({ open, session, expectedBalance, pdfHr
                 onClick={submit}
                 disabled={saving}
                 startIcon={saving ? <CircularProgress size={18} sx={{ color: "inherit" }} /> : null}
-                sx={{ minHeight: 44 }}
+               
               >
                 {saving ? "Closing…" : "Yes, end day"}
               </Button>
             ) : (
-              <Button type="submit" variant="contained" disabled={prefill === undefined} sx={{ minHeight: 44 }}>
+              <Button type="submit" variant="contained" disabled={prefill === undefined}>
                 End day
               </Button>
             )}

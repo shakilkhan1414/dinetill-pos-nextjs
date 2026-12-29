@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import Box from "@mui/material/Box";
-import Skeleton from "@mui/material/Skeleton";
 import { prisma } from "@/lib/db";
 import { hasPermission } from "@/lib/rbac/check";
 import { requirePageUser } from "@/lib/rbac/page";
@@ -9,9 +7,10 @@ import { listExpenseCategories } from "@/server/expenses/categories";
 import { expenseSummary, listExpenses, toDhakaYmd } from "@/server/expenses/expenses";
 import { filterFromUrl, parseExpensesUrl } from "@/server/expenses/schemas";
 import { getOpenShift } from "@/server/pos/shifts";
+import PageSkeleton from "@/components/admin/PageSkeleton";
 import ExpensesClient from "./ExpensesClient";
 
-export const metadata: Metadata = { title: "Expenses · DineTill POS" };
+export const metadata: Metadata = { title: "Expenses" };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -43,23 +42,9 @@ async function Expenses({ searchParams }: { searchParams: SearchParams }) {
   );
 }
 
-function ExpensesSkeleton() {
-  return (
-    <Box sx={{ maxWidth: 1360 }} aria-busy="true" aria-label="Loading expenses">
-      <Skeleton variant="rounded" width={120} height={16} sx={{ mb: 1 }} />
-      <Skeleton variant="rounded" width={220} height={40} sx={{ mb: 3 }} />
-      <Skeleton variant="rounded" height={56} sx={{ mb: 2, maxWidth: 900, borderRadius: "14px" }} />
-      <Skeleton variant="rounded" height={88} sx={{ mb: 2, borderRadius: "14px" }} />
-      {Array.from({ length: 8 }, (_, i) => (
-        <Skeleton key={i} variant="rounded" height={56} sx={{ mb: 1, borderRadius: "14px" }} />
-      ))}
-    </Box>
-  );
-}
-
 export default function ExpensesPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <Suspense fallback={<ExpensesSkeleton />}>
+    <Suspense fallback={<PageSkeleton label="expenses" tiles={2} filters />}>
       <Expenses searchParams={searchParams} />
     </Suspense>
   );

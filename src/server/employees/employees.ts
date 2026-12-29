@@ -3,6 +3,7 @@ import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import type { AuthUser } from "@/lib/auth/login";
 import { hashPassword } from "@/lib/auth/password";
 import { ForbiddenError, assertPermission, hasPermission } from "@/lib/rbac/check";
+import { FLOOR_ROLES } from "@/lib/rbac/permissions";
 import { DomainError } from "@/server/errors";
 import { isUniqueViolation } from "@/server/pos/orders";
 import { validatePassword } from "./passwords";
@@ -27,8 +28,8 @@ import {
 
 /**
  * Employee records and their optional login accounts. Every function asserts
- * `employees.manage` itself, scopes to the actor's branch and audits in the
- * same transaction. Passwords, PINs and hashes are never returned or audited.
+ * `employees.manage` itself, and scopes to the
+ * actor's branch. Passwords and hashes are never returned.
  */
 
 export type Db = PrismaClient | Prisma.TransactionClient;
@@ -60,9 +61,6 @@ export type EmployeeRow = {
   account: EmployeeAccount | null;
 };
 
-export const ENTITY = "Employee";
-export const USER_ENTITY = "User";
-
 /** Full user/role administration (assign any role, change roles, exceed the cashier discount cap). */
 export const isAdmin = (u: AuthUser) => hasPermission(u, "roles.manage");
 /**
@@ -72,7 +70,7 @@ export const isAdmin = (u: AuthUser) => hasPermission(u, "roles.manage");
  */
 export const isSuperAdmin = (u: AuthUser) => u.role === "SUPER_ADMIN";
 export const mayAssignRole = (actor: AuthUser, roleName: string) =>
-  roleName === "SUPER_ADMIN" ? isSuperAdmin(actor) : isAdmin(actor) || roleName === "CASHIER";
+  roleName === "SUPER_ADMIN" ? isSuperAdmin(actor) : isAdmin(actor) || FLOOR_ROLES.includes(roleName);
 
 export function inTx<T>(db: Db, fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
   return "$transaction" in db ? db.$transaction(fn) : fn(db);
@@ -125,24 +123,6 @@ export function toRow(e: LoadedEmployee, actor: AuthUser, now = new Date()): Emp
   };
 }
 
-/** Audit snapshot: no secrets. */
-export function snapshot(e: LoadedEmployee) {
-  return {
-    name: e.name,
-    phone: e.phone,
-    address: e.address,
-    nid: e.nid,
-    designation: e.designation,
-    joinDate: ymd(e.joinDate),
-    salary: new Decimal(e.salary.toString()).toFixed(2),
-    maxDiscountPercent: new Decimal(e.maxDiscountPercent.toString()).toFixed(2),
-    isActive: e.isActive,
-    userId: e.userId,
-  };
-}
-
-export const auditBase = (actor: AuthUser) => ({ userId: actor.id, branchId: actor.branchId });
-
 /** Live (not soft-deleted) employee in the actor's branch. */
 export async function loadTarget(tx: Db, actor: AuthUser, id: number): Promise<LoadedEmployee> {
   const e = await tx.employee.findFirst({
@@ -155,14 +135,14 @@ export async function loadTarget(tx: Db, actor: AuthUser, id: number): Promise<L
 
 /**
  * Non-admins (managers) may only manage employees without an account or with
- * a CASHIER account — never managers, super admins or custom roles.
+ * a floor account (cashier, kitchen) — never managers, super admins or custom roles.
  * Ruling P8-R6: an account whose role is SUPER_ADMIN (the owner) is managed
  * only by a SUPER_ADMIN; `roles.manage` (isAdmin) is not enough, so a
  * delegated role cannot edit, reset, deactivate, delete or re-role the owner.
  */
 export function assertCanManage(actor: AuthUser, e: LoadedEmployee): void {
   if (e.user?.role.name === "SUPER_ADMIN" && !isSuperAdmin(actor)) throw new ForbiddenError();
-  if (isAdmin(actor) || !e.user || e.user.role.name === "CASHIER") return;
+  if (isAdmin(actor) || !e.user || FLOOR_ROLES.includes(e.user.role.name)) return;
   throw new ForbiddenError();
 }
 
@@ -225,7 +205,7 @@ export async function prepareAccount(db: Db, actor: AuthUser, input: AccountInpu
   };
 }
 
-/** Creates the User for a prepared account and audits it (inside the caller's tx). */
+/** Creates the User for a prepared account (inside the caller's tx). */
 export async function insertAccount(
   tx: Prisma.TransactionClient,
   actor: AuthUser,
@@ -386,7 +366,7 @@ export async function setEmployeeActive(db: Db, actor: AuthUser, id: number, act
 }
 
 /**
- * Soft delete: history (orders, audit) keeps pointing at the rows.
+ * Soft delete: history (orders, till days) keeps pointing at the rows.
  * The login is deactivated and its username renamed (`<u>#deleted-<id>`) so it can be reused.
  */
 export async function deleteEmployee(db: Db, actor: AuthUser, id: number): Promise<void> {

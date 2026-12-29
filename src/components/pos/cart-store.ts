@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { customisationKey, type LineModifier } from "@/server/pos/modifiers";
 import { computeTotals, PricingError, type OrderDiscount, type PricingOrderType, type PricingSettings, type Totals } from "@/server/pos/pricing";
-import type { CartItemInput, PlaceOrderInput } from "@/server/pos/schemas";
+import { ORDER_TYPES, type CartItemInput, type OrderDetailsInput, type OrderTypeKey, type PlaceOrderInput } from "@/server/pos/schemas";
 
 /**
  * Pure POS cart state (no React / DOM): reducer, localStorage (de)serialisation
@@ -15,11 +16,16 @@ export type CartProduct = {
   variantId: number;
   productName: string;
   variantName: string;
-  /** Menu price at the time of adding (display only; the server re-prices). */
+  /** Price of one, add-ons included, at the time of adding (display only; the server re-prices). */
   unitPrice: string;
+  /** Chosen add-on options, and how they read on the line. */
+  modifierIds?: number[];
+  modifiers?: LineModifier[];
+  /** Request for the kitchen, e.g. "well done". */
+  note?: string;
 };
 
-export type CartLine = CartProduct & {
+export type CartLine = Required<CartProduct> & {
   /** Stable line id within the cart. */
   key: string;
   quantity: number;
@@ -27,19 +33,27 @@ export type CartLine = CartProduct & {
   itemDiscount: string;
 };
 
-export type OrderType = "DINE_IN" | "TAKEAWAY";
+/** Who and where the order is for. Raw text as typed ("" = none). */
+export type OrderDetails = {
+  orderType: OrderTypeKey;
+  tableId: number | null;
+  tableNo: string;
+  customerId: number | null;
+  customerName: string;
+  customerPhone: string;
+  deliveryAddress: string;
+  /** "" = the shop's usual fee. */
+  deliveryCharge: string;
+  note: string;
+};
 
-export type Cart = {
-  v: 1;
+export type Cart = OrderDetails & {
+  v: 2;
   /** Generated with the cart, reused on retries, replaced after success. */
   idempotencyKey: string;
   /** Next line-key sequence number. */
   seq: number;
   lines: CartLine[];
-  orderType: OrderType;
-  tableNo: string;
-  customerName: string;
-  note: string;
   /** Discount on the whole order: "%" of the subtotal or a fixed ৳ amount. */
   discountType: "PERCENT" | "FIXED";
   /** Raw discount value as typed ("" = none). */
@@ -53,7 +67,7 @@ export type Cart = {
   nextKey?: string;
 };
 
-export type CartMeta = Pick<Cart, "orderType" | "tableNo" | "customerName" | "note" | "discountType" | "discountValue">;
+export type CartMeta = OrderDetails & Pick<Cart, "discountType" | "discountValue">;
 
 export type CartAction =
   | { type: "add"; item: CartProduct; quantity?: number }
@@ -61,6 +75,8 @@ export type CartAction =
   | { type: "decrement"; key: string }
   | { type: "remove"; key: string }
   | { type: "setItemDiscount"; key: string; amount: string }
+  /** Replaces a line after its size, add-ons, note, quantity or discount were edited. */
+  | { type: "editLine"; key: string; item: CartProduct; quantity: number; itemDiscount?: string }
   | { type: "setMeta"; patch: Partial<CartMeta> }
   /** A campaign started: forget the typed discount, keeping the request key of an earlier attempt. */
   | { type: "dropDiscount" }
@@ -76,11 +92,24 @@ const MUTATIONS = new Set<CartAction["type"]>([
   "decrement",
   "remove",
   "setItemDiscount",
+  "editLine",
   "setMeta",
 ]);
 
+export const NO_DETAILS: OrderDetails = {
+  orderType: "DINE_IN",
+  tableId: null,
+  tableNo: "",
+  customerId: null,
+  customerName: "",
+  customerPhone: "",
+  deliveryAddress: "",
+  deliveryCharge: "",
+  note: "",
+};
+
 export function createCart(idempotencyKey: string): Cart {
-  return { v: 1, idempotencyKey, seq: 1, lines: [], orderType: "DINE_IN", tableNo: "", customerName: "", note: "", discountType: "PERCENT", discountValue: "" };
+  return { v: 2, idempotencyKey, seq: 1, lines: [], ...NO_DETAILS, discountType: "PERCENT", discountValue: "" };
 }
 
 /** The cart's order-level discount in pricing form ("NONE" while blank or zero). */
@@ -91,6 +120,14 @@ export function cartDiscount(cart: Pick<Cart, "discountType" | "discountValue">)
 }
 
 const isPlain = (l: CartLine) => l.itemDiscount.trim() === "";
+
+const clampQty = (n: number) => Math.max(1, Math.min(MAX_QTY, Math.trunc(n)));
+
+/** Same size, same add-ons, same request. */
+const sameItem = (l: CartLine, p: CartProduct) =>
+  l.variantId === p.variantId && customisationKey(l.modifiers, l.note) === customisationKey(p.modifiers ?? [], p.note);
+
+const lineOf = (p: CartProduct) => ({ ...p, modifierIds: p.modifierIds ?? [], modifiers: p.modifiers ?? [], note: (p.note ?? "").trim() });
 
 function mapLine(cart: Cart, key: string, fn: (l: CartLine) => CartLine | null): Cart {
   const lines: CartLine[] = [];
@@ -120,12 +157,10 @@ export function cartReducer(cart: Cart, action: CartAction): Cart {
 function applyAction(cart: Cart, action: Exclude<CartAction, { type: "attempted" }>): Cart {
   switch (action.type) {
     case "add": {
-      const qty = Math.max(1, Math.min(MAX_QTY, Math.trunc(action.quantity ?? 1)));
-      const target = cart.lines.find(
-        (l) => l.variantId === action.item.variantId && isPlain(l) && l.quantity + qty <= MAX_QTY,
-      );
+      const qty = clampQty(action.quantity ?? 1);
+      const target = cart.lines.find((l) => sameItem(l, action.item) && isPlain(l) && l.quantity + qty <= MAX_QTY);
       if (target) return mapLine(cart, target.key, (l) => ({ ...l, quantity: l.quantity + qty }));
-      const line: CartLine = { ...action.item, key: `l${cart.seq}`, quantity: qty, itemDiscount: "" };
+      const line: CartLine = { ...lineOf(action.item), key: `l${cart.seq}`, quantity: qty, itemDiscount: "" };
       return { ...cart, seq: cart.seq + 1, lines: [...cart.lines, line] };
     }
     case "increment":
@@ -136,6 +171,17 @@ function applyAction(cart: Cart, action: Exclude<CartAction, { type: "attempted"
       return mapLine(cart, action.key, () => null);
     case "setItemDiscount":
       return mapLine(cart, action.key, (l) => ({ ...l, itemDiscount: action.amount }));
+    case "editLine": {
+      const quantity = clampQty(action.quantity);
+      const itemDiscount = action.itemDiscount ?? "";
+      // Edited into what another line already is: one line with the quantities added up.
+      const twin = itemDiscount.trim() === "" ? cart.lines.find((l) => l.key !== action.key && sameItem(l, action.item) && isPlain(l) && l.quantity + quantity <= MAX_QTY) : undefined;
+      if (twin) {
+        const merged = mapLine(cart, twin.key, (l) => ({ ...l, quantity: l.quantity + quantity }));
+        return mapLine(merged, action.key, () => null);
+      }
+      return mapLine(cart, action.key, (l) => ({ ...lineOf(action.item), key: l.key, quantity, itemDiscount }));
+    }
     case "setMeta":
       return { ...cart, ...action.patch };
     case "dropDiscount":
@@ -150,7 +196,7 @@ function applyAction(cart: Cart, action: Exclude<CartAction, { type: "attempted"
 
 /* ---------------------------------------------------------- persistence */
 
-export const cartStorageKey = (userId: number) => `mb.cart.${userId}`;
+export const cartStorageKey = (userId: number) => `dinetill.cart.${userId}`;
 
 const lineSchema = z.object({
   key: z.string().min(1),
@@ -159,18 +205,26 @@ const lineSchema = z.object({
   productName: z.string(),
   variantName: z.string(),
   unitPrice: z.string(),
+  modifierIds: z.array(z.number().int().positive()).max(30),
+  modifiers: z.array(z.object({ group: z.string(), name: z.string(), price: z.string() })).max(30),
+  note: z.string().max(200),
   quantity: z.number().int().min(1).max(MAX_QTY),
   itemDiscount: z.string().max(20),
 });
 
 const cartSchema = z.object({
-  v: z.literal(1),
+  v: z.literal(2),
   idempotencyKey: z.uuid(),
   seq: z.number().int().min(1),
   lines: z.array(lineSchema).max(100),
-  orderType: z.enum(["DINE_IN", "TAKEAWAY"]),
+  orderType: z.enum(ORDER_TYPES),
+  tableId: z.number().int().positive().nullable(),
   tableNo: z.string().max(20),
+  customerId: z.number().int().positive().nullable(),
   customerName: z.string().max(100),
+  customerPhone: z.string().max(30),
+  deliveryAddress: z.string().max(500),
+  deliveryCharge: z.string().max(13),
   note: z.string().max(500),
   discountType: z.enum(["PERCENT", "FIXED"]).default("PERCENT"),
   discountValue: z.string().max(20).default(""),
@@ -209,16 +263,40 @@ export function toCartItems(lines: CartLine[]): CartItemInput[] {
     variantId: l.variantId,
     quantity: l.quantity,
     itemDiscount: blankToUndef(l.itemDiscount),
+    ...(l.modifierIds.length ? { modifierIds: l.modifierIds } : {}),
+    ...(l.note ? { note: l.note } : {}),
   }));
+}
+
+/** Only what the order type uses: a table for dine-in, an address and fee for delivery. */
+export function toDetailsInput(d: OrderDetails): OrderDetailsInput {
+  const dineIn = d.orderType === "DINE_IN";
+  const delivery = d.orderType === "DELIVERY";
+  return {
+    orderType: d.orderType,
+    tableId: dineIn ? d.tableId : null,
+    tableNo: dineIn ? blankToUndef(d.tableNo) : undefined,
+    customerId: d.customerId,
+    customerName: blankToUndef(d.customerName),
+    customerPhone: blankToUndef(d.customerPhone),
+    deliveryAddress: delivery ? blankToUndef(d.deliveryAddress) : undefined,
+    deliveryCharge: delivery ? blankToUndef(d.deliveryCharge) : undefined,
+    note: blankToUndef(d.note),
+  };
+}
+
+/** Whether the order can be sent as it is: delivery needs somewhere to go and someone to call. */
+export function detailsMissing(d: OrderDetails): string | null {
+  if (d.orderType !== "DELIVERY") return null;
+  if (d.customerPhone.trim() === "") return "Add the customer's phone";
+  if (d.deliveryAddress.trim() === "") return "Add the delivery address";
+  return null;
 }
 
 export function toPlaceOrderInput(cart: Cart, orderDiscount: OrderDiscount = cartDiscount(cart)): PlaceOrderInput {
   const input: PlaceOrderInput = {
     idempotencyKey: cart.idempotencyKey,
-    orderType: cart.orderType,
-    tableNo: blankToUndef(cart.tableNo),
-    customerName: blankToUndef(cart.customerName),
-    note: blankToUndef(cart.note),
+    ...toDetailsInput(cart),
     items: toCartItems(cart.lines),
   };
   if (orderDiscount && orderDiscount.type !== "NONE") input.orderDiscount = orderDiscount;

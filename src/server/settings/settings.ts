@@ -13,6 +13,8 @@ export type Db = PrismaClient | Prisma.TransactionClient;
  */
 export type SettingsView = {
   shopName: string;
+  /** Set through `setShopLogo`, not the settings form. */
+  logo: string | null;
   tagline: string | null;
   address: string | null;
   phone: string | null;
@@ -23,6 +25,8 @@ export type SettingsView = {
   taxInclusive: boolean;
   totalRounding: 0 | 1 | 5;
   takeawayChargePerItem: string;
+  serviceChargeRate: string;
+  deliveryCharge: string;
   requireRegisterSession: boolean;
   invoicePrefix: string;
   invoicePadding: number;
@@ -38,7 +42,7 @@ export type SettingsView = {
   updatedAt: Date;
 };
 
-/** The keys the panel may write — also exactly what the audit log records. */
+/** The keys the panel may write. */
 const KEYS = [
   "shopName",
   "tagline",
@@ -50,6 +54,8 @@ const KEYS = [
   "taxInclusive",
   "totalRounding",
   "takeawayChargePerItem",
+  "serviceChargeRate",
+  "deliveryCharge",
   "requireRegisterSession",
   "invoicePrefix",
   "invoicePadding",
@@ -68,6 +74,7 @@ function toView(s: ShopSettings): SettingsView {
   const step = s.totalRounding === 1 || s.totalRounding === 5 ? s.totalRounding : 0;
   return {
     shopName: s.shopName,
+    logo: s.logo,
     tagline: s.tagline,
     address: s.address,
     phone: s.phone,
@@ -78,6 +85,8 @@ function toView(s: ShopSettings): SettingsView {
     taxInclusive: s.taxInclusive,
     totalRounding: step,
     takeawayChargePerItem: s.takeawayChargePerItem.toFixed(2),
+    serviceChargeRate: s.serviceChargeRate.toFixed(2),
+    deliveryCharge: s.deliveryCharge.toFixed(2),
     requireRegisterSession: s.requireRegisterSession,
     invoicePrefix: s.invoicePrefix,
     invoicePadding: s.invoicePadding,
@@ -110,8 +119,7 @@ export async function getSettings(db: Db, user: AuthUser): Promise<SettingsView>
 }
 
 /**
- * Saves the given keys for the user's branch (omitted keys are kept) and audits
- * the changed keys before/after in the same transaction. Billing reads these at
+ * Saves the given keys for the user's branch (omitted keys are kept). Billing reads these at
  * use time, so the change applies to the next order/invoice/password only —
  * stored orders keep their totals and invoice numbers.
  */
@@ -119,7 +127,7 @@ export async function updateSettings(db: Db, user: AuthUser, input: SettingsInpu
   assertPermission(user, "settings.manage");
   const data: SettingsData = settingsInput.parse(input);
   const result = await inTx(db, async (tx) => {
-    // Row lock: concurrent saves serialise, so each audit's "before" is exact.
+    // Row lock: concurrent saves serialise.
     await tx.$queryRaw`SELECT id FROM \`ShopSettings\` WHERE branchId = ${user.branchId} FOR UPDATE`;
     const before = toView(await findRow(tx, user.branchId));
     const changed = KEYS.filter((k) => data[k] !== undefined && data[k] !== before[k]);
@@ -130,4 +138,12 @@ export async function updateSettings(db: Db, user: AuthUser, input: SettingsInpu
   });
   if (data.sessionTimeoutMinutes !== undefined) clearSessionTimeoutCache();
   return result;
+}
+
+/** Sets (a stored `/media/shop/…` image) or clears (null) the shop logo; returns the image it replaced. */
+export async function setShopLogo(db: Db, user: AuthUser, logo: string | null): Promise<string | null> {
+  assertPermission(user, "settings.manage");
+  const before = await findRow(db, user.branchId);
+  await db.shopSettings.update({ where: { branchId: user.branchId }, data: { logo } });
+  return before.logo;
 }

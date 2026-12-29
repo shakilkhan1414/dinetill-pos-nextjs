@@ -41,6 +41,16 @@ export function quickCashOptions(due: string): string[] {
   return [...new Set(all)].sort((a, b) => new Decimal(a).cmp(b));
 }
 
+export type KeypadKey = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "." | "back";
+
+/** The amount after one key of the number pad: at most two decimals, no leading zeros. */
+export function keypadPress(amount: string, key: KeypadKey): string {
+  if (key === "back") return amount.slice(0, -1);
+  if (key === ".") return amount.includes(".") ? amount : `${amount || "0"}.`;
+  if (/\.\d{2}$/.test(amount) || amount.replace(".", "").length >= 10) return amount;
+  return amount === "0" ? key : amount + key;
+}
+
 export type PaymentPreview = {
   /** True when the tenders settle the total exactly (with change only from cash). */
   ok: boolean;

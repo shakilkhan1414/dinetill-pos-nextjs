@@ -19,7 +19,7 @@ const amount = (value: string): Cell => ({ kind: "money", value });
 export const PRODUCT_HEADERS = [
   "Category",
   "Product",
-  "Variant",
+  "Size",
   "Pieces per unit",
   "Orders",
   "Quantity",
@@ -130,7 +130,7 @@ export function summaryCells(r: ItemSalesReport): [string, Cell][] {
   ];
 }
 
-export const REPORT_TITLE = "DineTill — Item Sales Report";
+export const REPORT_TITLE = "DineTill: Item sales";
 
 /** "Line sales" = Σ OrderItem.lineTotal (after item discounts). */
 export const LINE_SALES_NOTE =

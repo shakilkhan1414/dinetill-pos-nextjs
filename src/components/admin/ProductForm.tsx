@@ -4,7 +4,6 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Decimal from "decimal.js";
-import { isRenderedProductField } from "./product-field-paths";
 import { Controller, useFieldArray, useForm, useWatch, type Control, type FieldPath } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Alert from "@mui/material/Alert";
@@ -14,23 +13,27 @@ import CircularProgress from "@mui/material/CircularProgress";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import IconButton from "@mui/material/IconButton";
 import MenuItem from "@mui/material/MenuItem";
-import Paper from "@mui/material/Paper";
-import Skeleton from "@mui/material/Skeleton";
-import Snackbar from "@mui/material/Snackbar";
 import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
-import { ArrowDown, ArrowLeft, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import Checkbox from "@mui/material/Checkbox";
+import MuiLink from "@mui/material/Link";
 import ImageField, { EMPTY_IMAGE, type ImageValue } from "@/components/admin/ImageField";
 import PageHeader from "@/components/admin/PageHeader";
 import { formatBDT } from "@/lib/money";
-import type { ActionResult } from "@/server/action";
-import type { ProductDetail, ProductListRow } from "@/server/catalog/products";
+import type { ProductDetail } from "@/server/catalog/products";
 import { productInput, type ProductData, type ProductInput } from "@/server/catalog/schemas";
 import { createProductAction, updateProductAction } from "@/app/(admin)/admin/products/actions";
-import { brand } from "@/theme/theme";
+import { ui } from "@/theme/tokens";
+import PageSkeleton from "@/components/admin/PageSkeleton";
+import Panel from "@/components/ui/Panel";
+import { useToast } from "@/components/ui/Toast";
+import { callAction } from "@/lib/call-action";
+import { isRenderedProductField } from "./product-field-paths";
 
+export type AddonGroupOption = { id: number; name: string; isActive: boolean; options: string[] };
 export type CategoryOption = { id: number; name: string; countsPieces: boolean; isActive: boolean };
 
 type FormIn = ProductInput;
@@ -62,6 +65,7 @@ function defaults(product: ProductDetail | null, categories: CategoryOption[]): 
       isAvailable: product.isAvailable,
       prepNote: product.prepNote ?? "",
       sortOrder: product.sortOrder,
+      modifierGroupIds: product.modifierGroupIds,
       variants: product.variants.map((v) => ({ ...v, sku: v.sku ?? "" })),
     };
   }
@@ -76,6 +80,7 @@ function defaults(product: ProductDetail | null, categories: CategoryOption[]): 
     isAvailable: true,
     prepNote: "",
     sortOrder: 0,
+    modifierGroupIds: [],
     variants: first?.countsPieces ? QUICK.map((n, i) => blankVariant(i, `${n} pcs`, n)) : [blankVariant(0)],
   };
 }
@@ -95,33 +100,25 @@ function MarginHint({ control, index }: { control: Control<FormIn, unknown, Prod
   const margin = new Decimal(p).minus(c);
   const pct = margin.div(p).times(100).toDecimalPlaces(1, Decimal.ROUND_HALF_UP);
   return (
-    <Typography variant="caption" sx={{ color: margin.isNegative() ? "error.main" : "success.dark", fontWeight: 700 }}>
+    <Typography variant="caption" sx={{ color: margin.isNegative() ? "error.main" : ui.good, fontWeight: 700 }}>
       Margin {formatBDT(margin)} ({pct.toFixed(1)}%)
     </Typography>
   );
 }
 
-
-const SECTION_SX = { p: { xs: 2, md: 3 }, borderRadius: "14px" } as const;
-
 export function ProductFormSkeleton() {
-  return (
-    <Box sx={{ maxWidth: 1080 }} aria-busy="true" aria-label="Loading product">
-      <Skeleton variant="rounded" width={120} height={16} sx={{ mb: 1 }} />
-      <Skeleton variant="rounded" width={300} height={40} sx={{ mb: 4 }} />
-      <Skeleton variant="rounded" height={380} sx={{ mb: 3, borderRadius: "14px" }} />
-      <Skeleton variant="rounded" height={260} sx={{ borderRadius: "14px" }} />
-    </Box>
-  );
+  return <PageSkeleton label="product" rows={2} rowHeight={300} />;
 }
 
 export default function ProductForm({
   product,
   categories,
+  groups,
   canSeeMargin,
 }: {
   product: ProductDetail | null;
   categories: CategoryOption[];
+  groups: AddonGroupOption[];
   canSeeMargin: boolean;
 }) {
   const router = useRouter();
@@ -129,7 +126,7 @@ export default function ProductForm({
   const [busy, startTransition] = useTransition();
   const [image, setImage] = useState<ImageValue>(EMPTY_IMAGE);
   const [imageError, setImageError] = useState<string>();
-  const [toast, setToast] = useState<string | null>(null);
+  const toast = useToast();
   const [formError, setFormError] = useState<string>();
 
   const {
@@ -157,15 +154,10 @@ export default function ProductForm({
     else if (image.remove) fd.set("removeImage", "true");
 
     startTransition(async () => {
-      let result: ActionResult<ProductListRow>;
-      try {
-        result = product ? await updateProductAction(fd) : await createProductAction(fd);
-      } catch {
-        result = { ok: false, error: "Could not reach the server. Please try again." };
-      }
+      const result = await callAction(() => (product ? updateProductAction(fd) : createProductAction(fd)));
       if (result.ok) {
-        setToast(`${result.data.name} ${editing ? "saved" : "added"}`);
-        router.push(`${LIST_PATH}?saved=${encodeURIComponent(`${result.data.name} ${editing ? "saved" : "added"}`)}`);
+        toast({ severity: "success", message: `${result.data.name} ${editing ? "saved" : "added"}` });
+        router.push(LIST_PATH);
         return;
       }
       const fe = result.fieldErrors ?? {};
@@ -188,23 +180,17 @@ export default function ProductForm({
   const errorFor = (i: number, f: keyof Variant) => errors.variants?.[i]?.[f]?.message as string | undefined;
 
   return (
-    <Box sx={{ maxWidth: 1080 }}>
-      <Button component={Link} href={LIST_PATH} startIcon={<ArrowLeft size={16} />} color="inherit" sx={{ mb: 1, ml: -1 }}>
-        Products
-      </Button>
+    <>
       <PageHeader
-        overline="Catalog"
         title={editing ? product.name : "New product"}
-        description={editing ? "Edit details and portion variants. Past orders keep the prices they were sold at." : "Add a menu item with its portion variants, e.g. 5 / 8 / 10 pcs."}
+        back={{ href: LIST_PATH, label: "Products" }}
+        description={editing ? "Past orders keep the prices they were sold at." : "Something the till sells, in one or more sizes."}
       />
 
-      <Box component="form" noValidate onSubmit={submit} sx={{ display: "grid", gap: 3 }}>
+      <Box component="form" noValidate onSubmit={submit} sx={{ display: "grid", gap: 2 }}>
         {formError ? <Alert severity="error">{formError}</Alert> : null}
 
-        <Paper variant="outlined" sx={SECTION_SX}>
-          <Typography variant="h6" component="h2" sx={{ fontWeight: 700, mb: 2 }}>
-            Details
-          </Typography>
+        <Panel title="Details">
           <Box sx={{ display: "grid", gap: 2.5, gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" } }}>
             <Controller
               control={control}
@@ -282,7 +268,7 @@ export default function ProductForm({
             <Box sx={{ display: "grid", alignContent: "start", gap: 0.5 }}>
               {(
                 [
-                  ["isAvailable", "Available (sellable in POS)"],
+                  ["isAvailable", "On sale at the till"],
                   ["countsPieces", "Count pieces sold"],
                   ["isPopular", "Popular"],
                   ["isFeatured", "Featured"],
@@ -293,27 +279,18 @@ export default function ProductForm({
                   control={control}
                   name={name}
                   render={({ field }) => (
-                    <FormControlLabel
-                      control={<Switch checked={!!field.value} onChange={(_, v) => field.onChange(v)} disabled={busy} />}
-                      label={label}
-                    />
+                    <FormControlLabel control={<Switch checked={!!field.value} onChange={(_, v) => field.onChange(v)} disabled={busy} />} label={label} />
                   )}
                 />
               ))}
             </Box>
           </Box>
-        </Paper>
+        </Panel>
 
-        <Paper variant="outlined" sx={SECTION_SX}>
-          <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 1.5, mb: 2 }}>
-            <Box>
-              <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>
-                Variants
-              </Typography>
-              <Typography variant="body2" sx={{ color: "text.secondary" }}>
-                Each portion has its own price{canSeeMargin ? ", cost and margin" : " and cost"}. Pieces feed the pieces sold figures in the reports.
-              </Typography>
-            </Box>
+        <Panel
+          title="Sizes and prices"
+          subtitle={`Each size has its own price${canSeeMargin ? ", cost and margin" : " and cost"}.`}
+          action={
             <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
               {QUICK.map((n) => (
                 <Button
@@ -327,10 +304,11 @@ export default function ProductForm({
                 </Button>
               ))}
               <Button size="small" variant="contained" startIcon={<Plus size={16} />} disabled={busy} onClick={() => append(blankVariant(nextSort()))}>
-                Add variant
+                Add size
               </Button>
             </Box>
-          </Box>
+          }
+        >
           {variantsError ? (
             <Alert severity="error" sx={{ mb: 2 }}>
               {variantsError}
@@ -342,7 +320,7 @@ export default function ProductForm({
               <Box
                 key={f.key}
                 role="group"
-                aria-label={`Variant ${i + 1}`}
+                aria-label={`Size ${i + 1}`}
                 sx={{
                   display: "grid",
                   gap: 1.5,
@@ -350,8 +328,7 @@ export default function ProductForm({
                   gridTemplateColumns: { xs: "1fr 1fr", md: "1.4fr 0.7fr 1fr 1fr 1.1fr auto auto" },
                   p: 1.5,
                   borderRadius: "12px",
-                  border: `1px solid ${brand.line}`,
-                  bgcolor: i % 2 ? "transparent" : brand.cream,
+                  border: `1px solid ${ui.line}`,
                 }}
               >
                 <TextField
@@ -415,22 +392,17 @@ export default function ProductForm({
                   )}
                 />
                 <Box sx={{ display: "inline-flex", gap: 0.25, justifySelf: "end" }}>
-                  <IconButton size="small" aria-label={`Move variant ${i + 1} up`} disabled={busy || i === 0} onClick={() => move(i, i - 1)}>
+                  <IconButton size="small" aria-label={`Move size ${i + 1} up`} disabled={busy || i === 0} onClick={() => move(i, i - 1)}>
                     <ArrowUp size={16} />
                   </IconButton>
-                  <IconButton
-                    size="small"
-                    aria-label={`Move variant ${i + 1} down`}
-                    disabled={busy || i === fields.length - 1}
-                    onClick={() => move(i, i + 1)}
-                  >
+                  <IconButton size="small" aria-label={`Move size ${i + 1} down`} disabled={busy || i === fields.length - 1} onClick={() => move(i, i + 1)}>
                     <ArrowDown size={16} />
                   </IconButton>
-                  <Tooltip title={fields.length === 1 ? "A product needs at least one variant" : "Remove"}>
+                  <Tooltip title={fields.length === 1 ? "A product needs at least one size" : "Remove"}>
                     <span>
                       <IconButton
                         size="small"
-                        aria-label={`Remove variant ${i + 1}`}
+                        aria-label={`Remove size ${i + 1}`}
                         disabled={busy || fields.length === 1}
                         onClick={() => remove(i)}
                         sx={{ color: "error.main" }}
@@ -445,34 +417,81 @@ export default function ProductForm({
           </Box>
           {editing ? (
             <Typography variant="caption" sx={{ display: "block", mt: 1.5, color: "text.secondary" }}>
-              Removing a variant hides it from the menu; past orders keep their snapshot.
+              Removing a size takes it off the menu; past orders keep it.
             </Typography>
           ) : null}
-        </Paper>
+        </Panel>
+
+        <Panel title="Add-ons" subtitle="What the till asks when this product is picked.">
+          {groups.length === 0 ? (
+            <Typography sx={{ color: ui.muted }}>
+              No add-on groups yet.{" "}
+              <MuiLink component={Link} href="/admin/addons">
+                Create one
+              </MuiLink>{" "}
+              for extras, dips or spice level.
+            </Typography>
+          ) : (
+            <Controller
+              control={control}
+              name="modifierGroupIds"
+              render={({ field }) => {
+                const picked = field.value ?? [];
+                return (
+                  <Box
+                    role="group"
+                    aria-label="Add-on groups"
+                    sx={{ display: "grid", gap: 1, gridTemplateColumns: "repeat(auto-fill, minmax(min(230px, 100%), 1fr))" }}
+                  >
+                    {groups.map((g) => {
+                      const on = picked.includes(g.id);
+                      return (
+                        <FormControlLabel
+                          key={g.id}
+                          disabled={busy}
+                          control={<Checkbox checked={on} onChange={(_, v) => field.onChange(v ? [...picked, g.id] : picked.filter((id) => id !== g.id))} />}
+                          label={
+                            <Box>
+                              <Box sx={{ fontWeight: 600 }}>
+                                {g.name}
+                                {g.isActive ? "" : " (off)"}
+                              </Box>
+                              <Box sx={{ fontSize: 13, color: ui.muted }}>{g.options.join(", ")}</Box>
+                            </Box>
+                          }
+                          sx={{
+                            m: 0,
+                            p: 1,
+                            pr: 1.5,
+                            alignItems: "flex-start",
+                            borderRadius: "12px",
+                            border: `1px solid ${on ? ui.primary : ui.line}`,
+                            bgcolor: on ? ui.primarySoft : "transparent",
+                          }}
+                        />
+                      );
+                    })}
+                  </Box>
+                );
+              }}
+            />
+          )}
+          {errors.modifierGroupIds?.message ? (
+            <Alert severity="error" sx={{ mt: 1.5 }}>
+              {errors.modifierGroupIds.message}
+            </Alert>
+          ) : null}
+        </Panel>
 
         <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1.5 }}>
           <Button component={Link} href={LIST_PATH} color="inherit" disabled={busy}>
             Cancel
           </Button>
-          <Button
-            type="submit"
-            variant="contained"
-            disabled={busy}
-            startIcon={busy ? <CircularProgress size={16} color="inherit" /> : undefined}
-          >
+          <Button type="submit" variant="contained" disabled={busy} startIcon={busy ? <CircularProgress size={16} color="inherit" /> : undefined}>
             {editing ? "Save changes" : "Add product"}
           </Button>
         </Box>
       </Box>
-
-
-      <Snackbar open={toast !== null} autoHideDuration={4000} onClose={() => setToast(null)} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
-        {toast ? (
-          <Alert severity="success" variant="filled" onClose={() => setToast(null)} sx={{ width: "100%" }}>
-            {toast}
-          </Alert>
-        ) : undefined}
-      </Snackbar>
-    </Box>
+    </>
   );
 }

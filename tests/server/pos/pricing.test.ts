@@ -188,7 +188,7 @@ describe("settlePayments", () => {
     expect(r).toEqual({ payments: [], paidAmount: "0.00", changeAmount: "0.00" });
   });
   it("rejects cash when total is zero or already covered", () => {
-    const msg = "No cash needed — the bill is already covered";
+    const msg = "No cash needed, the bill is already covered";
     expect(() => settlePayments("0.00", [{ method: "CASH", amount: "50" }])).toThrow(msg);
     expect(() =>
       settlePayments("320.00", [

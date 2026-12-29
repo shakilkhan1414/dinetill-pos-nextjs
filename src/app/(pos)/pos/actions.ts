@@ -12,6 +12,7 @@ import {
   removeItem,
   setOrderStatus,
   updateItem,
+  updateOrderDetails,
   type OpenOrderCard,
   type OrderView,
 } from "@/server/pos/orders";
@@ -22,6 +23,7 @@ import {
   openShiftInput,
   payOrderInput,
   ORDER_NOT_FOUND,
+  orderDetailsInput,
   orderStatusInput,
   placeOrderInput,
   updateItemInput,
@@ -29,13 +31,17 @@ import {
   type CartItemInput,
   type OpenOrderStatus,
   type OpenShiftInput,
+  type OrderDetailsInput,
   type PayOrderInput,
   type PlaceOrderInput,
   type UpdateItemInput,
 } from "@/server/pos/schemas";
 import { DomainError } from "@/server/errors";
 import { getOpenShift, openShift, type OpenShift } from "@/server/pos/shifts";
+import { getSellableMenu, type MenuCategory } from "@/server/pos/menu";
 import { payOrder, type PayOrderResult } from "@/server/pos/payments";
+import { createCustomer, searchCustomers, type CustomerCard } from "@/server/customers/customers";
+import { customerInput, type CustomerInput } from "@/server/customers/schemas";
 
 /**
  * POS server actions: thin wrappers over the `server/pos` services. The POS
@@ -65,6 +71,11 @@ export async function currentShiftAction(): Promise<ActionResult<OpenShift | nul
     input: undefined,
     run: (_, user) => getOpenShift(prisma, user),
   });
+}
+
+/** The menu as it is now: prices, availability and what is left of counted items. */
+export async function menuAction(): Promise<ActionResult<MenuCategory[]>> {
+  return runAction({ permission: SELL, schema: z.undefined(), input: undefined, run: () => getSellableMenu(prisma) });
 }
 
 /** Idempotent by `idempotencyKey`: a retry after a timeout returns the order placed the first time. */
@@ -102,6 +113,35 @@ export async function updateItemAction(input: {
     schema: z.object({ orderId: idSchema, itemId: idSchema, patch: updateItemInput }),
     input,
     run: ({ orderId, itemId, patch }, user) => updateItem(prisma, user, orderId, itemId, patch),
+  });
+}
+
+/** Moves an open order to another table, order type or customer, or changes its note; the order is re-priced. */
+export async function updateOrderDetailsAction(input: { orderId: number; details: OrderDetailsInput }): Promise<ActionResult<OrderView>> {
+  return runAction({
+    permission: SELL,
+    schema: z.object({ orderId: idSchema, details: orderDetailsInput }),
+    input,
+    run: ({ orderId, details }, user) => updateOrderDetails(prisma, user, orderId, details),
+  });
+}
+
+/** Customers by name or phone; an empty search gives the most recent ones. */
+export async function searchCustomersAction(input: { query: string }): Promise<ActionResult<CustomerCard[]>> {
+  return runAction({
+    permission: SELL,
+    schema: z.object({ query: z.string().max(100) }),
+    input,
+    run: ({ query }, user) => searchCustomers(prisma, user, query),
+  });
+}
+
+export async function addCustomerAction(input: CustomerInput): Promise<ActionResult<CustomerCard>> {
+  return runAction({
+    permission: SELL,
+    schema: customerInput,
+    input,
+    run: (data, user) => createCustomer(prisma, user, data),
   });
 }
 

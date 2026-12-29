@@ -132,7 +132,9 @@ export const settingsInput = z.strictObject({
   totalRounding: z
     .number({ error: "Choose a rounding step" })
     .refine((n) => (ROUNDING_STEPS as readonly number[]).includes(n), "Rounding must be none, 1 or 5 taka") as z.ZodType<0 | 1 | 5, number>,
-  takeawayChargePerItem: takaAmount("Service charge"),
+  takeawayChargePerItem: takaAmount("Packaging charge"),
+  serviceChargeRate: percent("Service charge"),
+  deliveryCharge: takaAmount("Delivery charge"),
   requireRegisterSession: z.boolean(),
   // Invoice & receipt
   invoicePrefix: z

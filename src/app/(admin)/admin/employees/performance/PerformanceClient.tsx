@@ -5,14 +5,14 @@ import type { ColumnDef } from "@tanstack/react-table";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
-import { Download } from "lucide-react";
+import { Download, LineChart } from "lucide-react";
 import DataTable from "@/components/admin/DataTable";
 import PageHeader from "@/components/admin/PageHeader";
-import LinkButton from "@/components/LinkButton";
 import DateRangeFilter from "@/components/dashboard/DateRangeFilter";
 import type { DashboardPreset } from "@/components/dashboard/range";
 import { formatBDT } from "@/lib/money";
 import type { EmployeePerformance, PerformanceRow } from "@/server/employees/performance";
+import EmptyState from "@/components/ui/EmptyState";
 
 type Props = {
   data: EmployeePerformance;
@@ -58,19 +58,16 @@ export default function PerformanceClient({ data, preset, from, to, label, expor
   }, [data.financial]);
 
   return (
-    <Box sx={{ maxWidth: 1360 }}>
+    <>
       <PageHeader
-        overline="Employees"
         title="Performance"
-        description="Paid orders by cashier, using the same definition as the dashboard. Dates are Dhaka time."
+        back={{ href: "/admin/employees", label: "Employees" }}
+        description="What each cashier sold, discounted, refunded and cancelled."
         actions={
-          <>
-            <LinkButton href="/admin/employees" variant="outlined">Employees</LinkButton>
-            <Button component="a" href={exportHref} variant="contained" startIcon={<Download size={16} />}>Export CSV</Button>
-          </>
+          <Button component="a" href={exportHref} variant="contained" startIcon={<Download size={16} />}>Export CSV</Button>
         }
       />
-      <Box sx={{ mb: 3 }}>
+      <Box sx={{ mb: 2 }}>
         <DateRangeFilter preset={preset} from={from} to={to} label={label} />
       </Box>
       <DataTable
@@ -78,13 +75,8 @@ export default function PerformanceClient({ data, preset, from, to, label, expor
         columns={columns}
         data={data.rows}
         getRowId={(r) => String(r.userId)}
-        emptyState={
-          <Box sx={{ p: 5, textAlign: "center" }}>
-            <Typography sx={{ fontWeight: 700 }}>No activity in this period</Typography>
-            <Typography variant="body2" sx={{ color: "text.secondary" }}>Each cashier&apos;s sales will show up here.</Typography>
-          </Box>
-        }
+        emptyState={<EmptyState icon={<LineChart size={24} />} title="No activity in this period" hint="Each cashier's sales show up here." />}
       />
-    </Box>
+    </>
   );
 }

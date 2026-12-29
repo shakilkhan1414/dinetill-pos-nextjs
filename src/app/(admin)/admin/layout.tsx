@@ -1,20 +1,38 @@
 import { Suspense, type ReactNode } from "react";
 import Box from "@mui/material/Box";
 import Skeleton from "@mui/material/Skeleton";
-import AdminFrame from "@/components/admin/AdminFrame";
-import Sidebar from "@/components/admin/Sidebar";
+import { ChefHat, ShoppingCart } from "lucide-react";
+import AdminFrame, { SIDEBAR_WIDTH } from "@/components/admin/AdminFrame";
+import LinkButton from "@/components/LinkButton";
 import UserMenu from "@/components/UserMenu";
+import { hasPermission } from "@/lib/rbac/guard";
 import { requirePageUser } from "@/lib/rbac/page";
+import { ui } from "@/theme/tokens";
 
 /** Session-dependent chrome; streams in behind the layout's Suspense boundary. */
 async function GuardedAdmin({ children }: { children: ReactNode }) {
-  // Server-side guard (the proxy is only a fast path).
-  // NOTE: layouts do not guard sibling pages on client navigation, so every
-  // /admin/* page and server action must call requirePageUser / requirePermission
-  // itself; this layout check alone is not sufficient.
+  // Layouts do not guard sibling pages on client navigation, so every /admin/*
+  // page and server action also checks its own permission; this alone is not enough.
   const user = await requirePageUser("dashboard.view", "/admin");
   return (
-    <AdminFrame sidebar={<Sidebar permissions={user.permissions} />} topbar={<UserMenu name={user.name} role={user.role} />}>
+    <AdminFrame
+      permissions={user.permissions}
+      topbar={
+        <>
+          {hasPermission(user, "kitchen.view") ? (
+            <LinkButton href="/kitchen" variant="outlined" startIcon={<ChefHat size={18} />}>
+              Kitchen
+            </LinkButton>
+          ) : null}
+          {hasPermission(user, "pos.sell") ? (
+            <LinkButton href="/pos" variant="contained" startIcon={<ShoppingCart size={18} />}>
+              Till
+            </LinkButton>
+          ) : null}
+          <UserMenu name={user.name} role={user.role} />
+        </>
+      }
+    >
       {children}
     </AdminFrame>
   );
@@ -23,10 +41,10 @@ async function GuardedAdmin({ children }: { children: ReactNode }) {
 function AdminSkeleton() {
   return (
     <Box sx={{ minHeight: "100dvh", display: "flex" }} aria-busy="true" aria-label="Loading">
-      <Box sx={{ display: { xs: "none", md: "block" }, width: 264, bgcolor: "#2B2523" }} />
-      <Box sx={{ flex: 1, px: { xs: 2, md: 5 }, pt: 2 }}>
+      <Box sx={{ display: { xs: "none", lg: "block" }, width: SIDEBAR_WIDTH, bgcolor: ui.ink }} />
+      <Box sx={{ flex: 1, px: { xs: 1.75, sm: 2.5, xl: 4 }, pt: 11 }}>
         <Skeleton variant="rounded" height={36} width={240} sx={{ mb: 3 }} />
-        <Skeleton variant="rounded" height={280} sx={{ borderRadius: "14px" }} />
+        <Skeleton variant="rounded" height={280} />
       </Box>
     </Box>
   );

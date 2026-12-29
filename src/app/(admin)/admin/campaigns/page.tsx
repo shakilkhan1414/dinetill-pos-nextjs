@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import Skeleton from "@mui/material/Skeleton";
 import { prisma } from "@/lib/db";
 import { requirePageUser } from "@/lib/rbac/page";
 import { listCampaigns } from "@/server/campaigns/campaigns";
+import PageSkeleton from "@/components/admin/PageSkeleton";
 import CampaignsClient from "./CampaignsClient";
 
-export const metadata: Metadata = { title: "Campaigns · DineTill POS" };
+export const metadata: Metadata = { title: "Campaigns" };
 
 async function Campaigns() {
   const user = await requirePageUser("campaigns.manage", "/admin/campaigns");
@@ -19,7 +19,7 @@ async function Campaigns() {
 
 export default function CampaignsPage() {
   return (
-    <Suspense fallback={<Skeleton variant="rounded" height={240} aria-label="Loading campaigns" />}>
+    <Suspense fallback={<PageSkeleton label="campaigns" rows={5} />}>
       <Campaigns />
     </Suspense>
   );

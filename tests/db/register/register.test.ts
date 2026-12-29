@@ -20,8 +20,8 @@ import {
   setRegisterActive,
 } from "@/server/register/sessions";
 import { recordCashMovement } from "@/server/register/transactions";
+import { canSell } from "../fixtures/actors";
 import { resetTestDb } from "../reset";
-
 /**
  * Cash register: the binding expected-cash formula end to end (RF3), shift
  * close (RF1), cash movements, reports and
@@ -31,7 +31,7 @@ import { resetTestDb } from "../reset";
 const NOW = new Date("2034-08-01T05:00:00Z");
 
 let admin: AuthUser;
-let seller: AuthUser; // MANAGER: sells
+let seller: AuthUser; // MANAGER who may also sell
 let refunder: AuthUser; // MANAGER: refunds the seller's sale on their own shift
 let cashier: AuthUser; // CASHIER
 let cashier2: AuthUser; // CASHIER
@@ -100,8 +100,8 @@ beforeAll(async () => {
   await resetTestDb();
   const user = async (username: string) => (await loadAuthUser((await prisma.user.findUniqueOrThrow({ where: { username } })).id, prisma))!;
   admin = await user("admin");
-  seller = await makeUser("seller", "MANAGER");
-  refunder = await makeUser("refunder", "MANAGER");
+  seller = canSell(await makeUser("seller", "MANAGER"));
+  refunder = canSell(await makeUser("refunder", "MANAGER"));
   cashier = await makeUser("cashier", "CASHIER");
   cashier2 = await makeUser("cashier2", "CASHIER");
   const branchId = admin.branchId;
@@ -167,6 +167,10 @@ describe("RF3: expected cash matches the formula to the paisa", () => {
     expect(refunderReport.transactions[0].refundId).not.toBeNull();
   });
 
+  it("RF1: close stores a negative difference (short)", async () => {
+    const res = await close(seller, sellerSession, "1430");
+    expect(res.session).toMatchObject({ expectedBalance: "1438.75", countedBalance: "1430.00", difference: "-8.75" });
+  });
 
   it("RF1: close stores a positive difference (over)", async () => {
     const res = await close(refunder, refunderSession, "0");
@@ -188,7 +192,7 @@ describe("RF1: close is single and idempotent", () => {
     expect(first.session.difference).toBe("-10.00");
     const replay = await close(cashier, s, "999", key);
     expect(replay.session).toEqual(first.session);
-    await expectDomainError(close(cashier, s, "200"), "This shift is already closed");
+    await expectDomainError(close(cashier, s, "200"), "This day is already closed");
     expect((await sessionRow(s)).countedBalance?.toFixed(2)).toBe("190.00");
   });
 
@@ -197,7 +201,7 @@ describe("RF1: close is single and idempotent", () => {
     const key = randomUUID();
     await close(cashier, s1, "0", key);
     const s2 = (await openShift(prisma, cashier, { registerId: regC, openingBalance: "0" }, NOW)).id;
-    await expectDomainError(close(cashier, s2, "0", key), "This close request was already used for another shift");
+    await expectDomainError(close(cashier, s2, "0", key), "This close request was already used for another day");
     expect((await sessionRow(s2)).status).toBe("OPEN");
     await close(cashier, s2, "0");
   });
@@ -224,7 +228,7 @@ describe("RF1: close is single and idempotent", () => {
       const { computeExpected } = await import("@/server/register/schemas");
       expect(row.expectedBalance?.toFixed(2)).toBe(computeExpected("100", txns));
       expect((await getSessionReport(prisma, seller, s)).expectedMismatch).toBe(false);
-      if (pay.status === "rejected") expect((pay.reason as Error).message).toBe("Open your shift first");
+      if (pay.status === "rejected") expect((pay.reason as Error).message).toBe("Start your day at the till first");
     }
   });
 
@@ -247,7 +251,7 @@ describe("RF1: close is single and idempotent", () => {
 
   it("rejects bad input and unknown / other-branch sessions", async () => {
     expect(await rejection(close(cashier, 1, "-5"))).toBeInstanceOf(ZodError);
-    await expectDomainError(close(admin, 99_999_999, "0"), "Shift not found");
+    await expectDomainError(close(admin, 99_999_999, "0"), "Day not found");
   });
 });
 
@@ -279,7 +283,7 @@ describe("my shifts", () => {
 
 describe("cash movements", () => {
   it("need an open shift", async () => {
-    await expectDomainError(move(cashier2, "DEPOSIT", "10"), "Open your shift first");
+    await expectDomainError(move(cashier2, "DEPOSIT", "10"), "Start your day at the till first");
   });
 
   it("cashier withdrawal over the expected balance is refused; manager may", async () => {
@@ -326,6 +330,51 @@ describe("one OPEN session per register", () => {
   });
 });
 
+describe("whose drawer the cash goes to", () => {
+  const pay = (u: AuthUser, id: number) => payOrder(prisma, u, { orderId: id, paymentIdempotencyKey: randomUUID(), tenders: [{ method: "CASH", amount: "60" }] }, NOW);
+  const order = (u: AuthUser) => placeOrder(prisma, u, { idempotencyKey: randomUUID(), orderType: "TAKEAWAY", items: [{ variantId: coke, quantity: 1 }] }, NOW);
+  const sessionOf = async (orderId: number) => (await prisma.cashRegisterTransaction.findFirstOrThrow({ where: { orderId, type: "CASH_SALE" } })).sessionId;
+
+  it("several tills: each cashier's sales land in their own drawer; someone without one must start a day", async () => {
+    const a = (await openShift(prisma, cashier, { registerId: regC, openingBalance: "0" }, NOW)).id;
+    const b = (await openShift(prisma, cashier2, { registerId: regD, openingBalance: "0" }, NOW)).id;
+    const first = await order(cashier);
+    await pay(cashier, first.id); // the other till was opened last
+    expect(await sessionOf(first.id)).toBe(a);
+    const second = await order(cashier2);
+    await pay(cashier2, second.id);
+    expect(await sessionOf(second.id)).toBe(b);
+    expect(await getOpenShift(prisma, seller)).toBeNull();
+    await expectDomainError(order(seller), "Start your day at the till first");
+
+    // A manager without a till refunds from the till that took the money.
+    const manager: AuthUser = { ...refunder, permissions: refunder.permissions.filter((p) => p !== "pos.sell") };
+    const item = (await prisma.orderItem.findFirstOrThrow({ where: { orderId: first.id } })).id;
+    await refundOrder(prisma, manager, { orderId: first.id, idempotencyKey: randomUUID(), items: [{ orderItemId: item, quantity: 1 }], method: "CASH", reason: "Flat drink" }, NOW);
+    expect((await prisma.cashRegisterTransaction.findFirstOrThrow({ where: { orderId: first.id, type: "CASH_REFUND" } })).sessionId).toBe(a);
+    await close(cashier, a, "0");
+    await close(cashier2, b, "60");
+  });
+
+  it("one till: a second cashier shares it, may move cash and end the day", async () => {
+    await prisma.cashRegister.updateMany({ where: { id: { not: regC } }, data: { isActive: false } });
+    try {
+      const s = (await openShift(prisma, cashier, { registerId: regC, openingBalance: "100" }, NOW)).id;
+      expect((await getOpenShift(prisma, cashier2))!.id).toBe(s);
+      const o = await order(cashier2);
+      await pay(cashier2, o.id);
+      await move(cashier2, "DEPOSIT", "40");
+      const key = randomUUID();
+      const done = await close(cashier2, s, "200", key);
+      expect(done.session).toMatchObject({ expectedBalance: "200.00", difference: "0.00", closedByName: cashier2.name });
+      expect((await close(cashier2, s, "200", key)).session).toEqual(done.session);
+      expect(await rejection(getSessionReport(prisma, cashier2, s))).toBeInstanceOf(ForbiddenError);
+    } finally {
+      await prisma.cashRegister.updateMany({ where: { id: { in: [regA, regB, regD] } }, data: { isActive: true } });
+    }
+  });
+});
+
 describe("reports and lists", () => {
   it("cashier sees only own sessions and reports; manager sees all", async () => {
     const own = await listSessions(prisma, cashier, { userId: seller.id });
@@ -356,15 +405,15 @@ describe("registers admin", () => {
   it("create, rename (unique per branch), deactivate (not with an open shift)", async () => {
     const r = await createRegister(prisma, seller, { name: "  Counter   Z " });
     expect(r.name).toBe("Counter Z");
-    await expectDomainError(createRegister(prisma, seller, { name: "Counter B" }), "A register with this name already exists");
-    await expectDomainError(renameRegister(prisma, seller, { id: r.id, name: "Counter B" }), "A register with this name already exists");
+    await expectDomainError(createRegister(prisma, seller, { name: "Counter B" }), "A till with this name already exists");
+    await expectDomainError(renameRegister(prisma, seller, { id: r.id, name: "Counter B" }), "A till with this name already exists");
     expect((await renameRegister(prisma, seller, { id: r.id, name: "Counter Y" })).name).toBe("Counter Y");
 
     const s = (await openShift(prisma, cashier, { registerId: r.id, openingBalance: "0" }, NOW)).id;
-    await expectDomainError(setRegisterActive(prisma, seller, { id: r.id, isActive: false }), "Close the open shift on this register first");
+    await expectDomainError(setRegisterActive(prisma, seller, { id: r.id, isActive: false }), "This till is open. End its day first.");
     await close(cashier, s, "0");
     expect((await setRegisterActive(prisma, seller, { id: r.id, isActive: false })).isActive).toBe(false);
-    await expectDomainError(openShift(prisma, cashier, { registerId: r.id, openingBalance: "0" }, NOW), "Register not found");
+    await expectDomainError(openShift(prisma, cashier, { registerId: r.id, openingBalance: "0" }, NOW), "Till not found");
     const list = await listRegistersAdmin(prisma, seller);
     expect(list.find((x) => x.id === r.id)).toMatchObject({ isActive: false, openSession: null });
     expect(list.find((x) => x.id === regA)).toBeDefined();

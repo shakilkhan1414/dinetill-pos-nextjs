@@ -10,14 +10,13 @@ import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
 import InputAdornment from "@mui/material/InputAdornment";
 import TextField from "@mui/material/TextField";
-import ToggleButton from "@mui/material/ToggleButton";
-import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
 import { ArrowDownToLine, ArrowUpFromLine } from "lucide-react";
 import { recordCashMovementAction } from "@/app/(admin)/admin/register/actions";
 import { newIdempotencyKey } from "@/components/pos/cart-store";
 import { cashMovementInput } from "@/server/register/schemas";
 import type { CashMovementResult } from "@/server/register/transactions";
+import Segmented from "@/components/ui/Segmented";
 
 type Props = {
   open: boolean;
@@ -28,7 +27,7 @@ type Props = {
   onError?: (message: string) => void;
 };
 
-const NETWORK_ERROR = "Couldn't reach the server. Try again — it is recorded only once.";
+const RETRY_SAFE = "Couldn't reach the server. Try again: it is recorded only once.";
 
 /**
  * Cash in (deposit, e.g. float top-up) or cash out (withdrawal, e.g. cash
@@ -80,7 +79,7 @@ export default function MovementDialog({ open, registerName, onClose, onDone, on
         setErrors(res.fieldErrors ?? {});
       }
     } catch {
-      setError(NETWORK_ERROR);
+      setError(RETRY_SAFE);
     } finally {
       setSaving(false);
     }
@@ -93,7 +92,6 @@ export default function MovementDialog({ open, registerName, onClose, onDone, on
       maxWidth="xs"
       fullWidth
       aria-labelledby="movement-title"
-      slotProps={{ paper: { sx: { borderRadius: "22px" } } }}
     >
       <form onSubmit={submit} noValidate>
         <DialogTitle id="movement-title" sx={{ pb: 0.5 }}>
@@ -105,21 +103,16 @@ export default function MovementDialog({ open, registerName, onClose, onDone, on
           ) : null}
         </DialogTitle>
         <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2, pt: "8px !important" }}>
-          <ToggleButtonGroup
-            exclusive
+          <Segmented
             fullWidth
-            color="primary"
+            ariaLabel="Cash in or out"
             value={type}
-            onChange={(_, v: "DEPOSIT" | "WITHDRAWAL" | null) => v && setType(v)}
-            aria-label="Movement type"
-          >
-            <ToggleButton value="DEPOSIT" sx={{ gap: 1, minHeight: 48, fontWeight: 700 }}>
-              <ArrowDownToLine size={18} /> Cash in
-            </ToggleButton>
-            <ToggleButton value="WITHDRAWAL" sx={{ gap: 1, minHeight: 48, fontWeight: 700 }}>
-              <ArrowUpFromLine size={18} /> Cash out
-            </ToggleButton>
-          </ToggleButtonGroup>
+            onChange={setType}
+            options={[
+              { value: "DEPOSIT", label: "Cash in", icon: <ArrowDownToLine size={18} /> },
+              { value: "WITHDRAWAL", label: "Cash out", icon: <ArrowUpFromLine size={18} /> },
+            ]}
+          />
           <TextField
             autoFocus
             label="Amount"
@@ -144,7 +137,7 @@ export default function MovementDialog({ open, registerName, onClose, onDone, on
           />
           {error ? <Alert severity="error">{error}</Alert> : null}
         </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2.5 }}>
+        <DialogActions>
           <Button onClick={onClose} disabled={saving}>
             Cancel
           </Button>
@@ -153,7 +146,7 @@ export default function MovementDialog({ open, registerName, onClose, onDone, on
             variant="contained"
             disabled={saving}
             startIcon={saving ? <CircularProgress size={18} sx={{ color: "inherit" }} /> : null}
-            sx={{ minHeight: 44 }}
+           
           >
             {saving ? "Saving…" : type === "DEPOSIT" ? "Record cash in" : "Record cash out"}
           </Button>

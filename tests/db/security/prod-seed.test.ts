@@ -76,7 +76,7 @@ describe("production seed", { timeout: 120_000 }, () => {
     expect(await prisma.category.count()).toBe(0);
     expect(await prisma.printer.count()).toBe(0);
     const c = await counts();
-    expect(c).toMatchObject({ roles: 3, branches: 1, settings: 1, registers: 1 });
+    expect(c).toMatchObject({ roles: 4, branches: 1, settings: 1, registers: 1 });
     expect(c.expenseCategories).toBeGreaterThan(0);
     // The owner signs in, flagged.
     const login = await authorizeCredentials({ username: OWNER, password: OWNER_PW, ip: "10.7.0.1" }, new Date(), prisma);
@@ -114,10 +114,10 @@ describe("production seed", { timeout: 120_000 }, () => {
     await runSeed(prisma); // dev seed (NODE_ENV is "test" here)
     for (const NODE_ENV of ["production", "development", undefined]) {
       await expect(runProductionSeed(prisma, env({ NODE_ENV }))).rejects.toThrow(
-        /demo credentials are still live \(admin \(password\), cashier \(password\)\)/,
+        /demo credentials are still live \((?=.*admin)(?=.*manager)(?=.*cashier)(?=.*kitchen)/,
       );
     }
-    await prisma.user.updateMany({ where: { username: { in: ["admin", "cashier"] } }, data: { passwordHash: await hashPassword("Changed@Pass2026") } });
+    await prisma.user.updateMany({ where: { username: { in: ["admin", "manager", "cashier", "kitchen"] } }, data: { passwordHash: await hashPassword("Changed@Pass2026") } });
     // Once every demo credential is gone it proceeds (the existing admin counts as the owner).
     expect(await runProductionSeed(prisma, env())).toEqual({ ownerCreated: false, ownerUsername: null });
   });
@@ -165,6 +165,6 @@ describe("development seed", { timeout: 60_000 }, () => {
     expect(await prisma.product.count()).toBe(0);
     expect(await prisma.user.count()).toBe(1);
     await runSeed(prisma, { force: true });
-    expect(await prisma.user.count()).toBe(4);
+    expect(await prisma.user.count()).toBe(5);
   });
 });

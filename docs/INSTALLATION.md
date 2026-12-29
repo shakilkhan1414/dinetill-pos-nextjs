@@ -162,7 +162,7 @@ The installer stops at the first problem and says which step failed. Fix it and 
 2. Open **Chrome** or **Edge** and go to <http://localhost:3000>.
 3. Sign in with your owner username and the temporary password.
 4. DineTill asks you to **choose a new password**. Choose a strong one that only you know. After saving, sign in again with the new password.
-5. Go to **Settings** and fill in the shop name, address, phone, tax and receipt options. Then **Employees** to create accounts for your manager and cashiers (each person gets their own account) and **Roles** if you want to adjust what each role may do.
+5. Go to **Settings** and fill in the shop name, address, phone, tax and receipt options, and upload your logo if you want it printed on receipts. Then set up what the till needs: **Categories**, **Products** and **Add-ons** for the menu, **Tables** for the dining room, and **Daily cash > Tills** if you have more than one cash drawer. Then **Employees** to create accounts for your manager, cashiers and kitchen (each person gets their own account) and **Roles** if you want to adjust what each role may do.
 
 **What to do if it goes wrong**
 
@@ -254,6 +254,8 @@ Details, and how to restore: [scripts/backup/restore.md](../scripts/backup/resto
 ## Step 10: Tablets and other PCs
 
 Other devices on the shop's network (a manager's laptop, a tablet for orders) can use DineTill in their browser at `http://<till PC name>:3000`, for example `http://SHOP-PC:3000`. Find the name under *Settings > System > About > Device name*, or use the PC's IP address from `ipconfig`.
+
+For a kitchen screen, open the same address on a tablet in the kitchen and sign in with an account that has the **Kitchen** role: it opens the kitchen display and nothing else.
 
 1. Make sure the shop Wi-Fi is set to **Private** on the till PC (*Settings > Network & internet > Wi-Fi/Ethernet > Network profile type > Private*).
 2. Allow the app through the firewall, once, in **PowerShell (Admin)**:

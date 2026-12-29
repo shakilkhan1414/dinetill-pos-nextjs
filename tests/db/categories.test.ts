@@ -22,9 +22,6 @@ async function make(name: string, extra: Partial<typeof base> = {}) {
   return row;
 }
 
-async function auditCount(id: number, action: string) {
-}
-
 async function expectDomainError(p: Promise<unknown>, message: string, field?: string) {
   const err = await p.then(
     () => null,
@@ -50,10 +47,9 @@ afterAll(async () => {
 });
 
 describe("createCategory", () => {
-  it("creates with a slug, zero products and an audit row", async () => {
+  it("creates with a slug, and zero products", async () => {
     const row = await make("  Fish   Taco  ", { countsPieces: true });
     expect(row).toMatchObject({ name: "Fish Taco", slug: "fish-taco", countsPieces: true, isActive: true, productCount: 0, image: null });
-    expect(await auditCount(row.id, "category.create")).toBe(1);
   });
 
   it("dedupes slugs with -2/-3, reusing a slug freed by a soft-deleted category", async () => {
@@ -92,7 +88,7 @@ describe("createCategory", () => {
 });
 
 describe("updateCategory", () => {
-  it("updates fields, re-slugs on rename, keeps/removes image, audits before/after", async () => {
+  it("updates fields, re-slugs on rename, keeps/removes image", async () => {
     const row = await make("Cheesy Taco");
     await prisma.category.update({ where: { id: row.id }, data: { image: "/media/categories/x.png" } });
 
@@ -127,11 +123,9 @@ describe("setCategoryActive / listCategories", () => {
     expect((await listCategories(prisma)).some((c) => c.id === row.id)).toBe(false);
     const all = await listCategories(prisma, { includeInactive: true });
     expect(all.find((c) => c.id === row.id)?.isActive).toBe(false);
-    expect(await auditCount(row.id, "category.deactivate")).toBe(1);
 
     await setCategoryActive(prisma, admin, row.id, true);
     expect((await listCategories(prisma)).some((c) => c.id === row.id)).toBe(true);
-    expect(await auditCount(row.id, "category.activate")).toBe(1);
   });
 
   it("orders by sortOrder then name and counts only non-deleted products", async () => {
@@ -159,20 +153,19 @@ describe("deleteCategory", () => {
     await deleteCategory(prisma, admin, row.id);
   });
 
-  it("soft-deletes an empty category, renames its slug, hides it and audits", async () => {
+  it("soft-deletes an empty category, renames its slug, hides it", async () => {
     const row = await make("Chilli Taco");
     await deleteCategory(prisma, admin, row.id);
     const db = await prisma.category.findUniqueOrThrow({ where: { id: row.id } });
     expect(db.deletedAt).not.toBeNull();
     expect(db.slug).toBe(`chilli-taco--deleted-${row.id}`);
     expect((await listCategories(prisma, { includeInactive: true })).some((c) => c.id === row.id)).toBe(false);
-    expect(await auditCount(row.id, "category.delete")).toBe(1);
     await expectDomainError(deleteCategory(prisma, admin, row.id), "Category not found");
   });
 });
 
 describe("reorderCategories", () => {
-  it("sets sortOrder to index × 10 and audits", async () => {
+  it("sets sortOrder to index × 10", async () => {
     const before = await listCategories(prisma, { includeInactive: true });
     const ids = before.map((c) => c.id).reverse();
     await reorderCategories(prisma, admin, ids);

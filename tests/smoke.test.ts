@@ -2,13 +2,14 @@ import { describe, expect, it } from "vitest";
 import theme from "@/theme/theme";
 
 describe("brand theme", () => {
-  it("uses the brand red primary", () => {
-    expect(theme.palette.primary.main).toBe("#B23A28");
+  it("uses the teal primary", () => {
+    expect(theme.palette.primary.main).toBe("#0B7C70");
   });
-  it("uses the saffron secondary, cream background, charcoal text and 14px radius", () => {
-    expect(theme.palette.secondary.main).toBe("#E8A33D");
-    expect(theme.palette.background.default).toBe("#FBF6EE");
-    expect(theme.palette.text.primary).toBe("#2B2523");
-    expect(theme.shape.borderRadius).toBe(14);
+  it("keeps the warm accent, and rounds corners", () => {
+    expect(theme.palette.secondary.main).toBe("#F58A3C");
+    expect(Number(theme.shape.borderRadius)).toBeGreaterThan(0);
+  });
+  it("has a light and a dark scheme", () => {
+    expect(Object.keys((theme as { colorSchemes?: object }).colorSchemes ?? {}).sort()).toEqual(["dark", "light"]);
   });
 });

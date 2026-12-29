@@ -9,7 +9,6 @@ import { z } from "zod";
 
 export const PURCHASE_UNITS = ["kg", "g", "l", "ml", "pcs", "pack", "dozen", "box"] as const;
 export const PURCHASE_PAYMENT_METHODS = ["CASH", "CARD", "BKASH", "NAGAD", "ROCKET"] as const;
-export type PurchasePaymentMethod = (typeof PURCHASE_PAYMENT_METHODS)[number];
 export const PURCHASE_PAGE_SIZES = [25, 50, 100, 5000] as const;
 
 export const PURCHASE_NOT_FOUND = "Purchase not found";
@@ -48,7 +47,6 @@ export const purchaseLineInput = z.object({
     .pipe(z.string().min(1, "Choose a unit").max(20, "Unit must be at most 20 characters")),
   unitPrice: purchasePrice,
 });
-export type PurchaseLineInput = z.input<typeof purchaseLineInput>;
 
 /** Line total: quantity × unit price, rounded half up to 2dp. */
 export function lineTotalOf(quantity: Decimal.Value, unitPrice: Decimal.Value): Decimal {

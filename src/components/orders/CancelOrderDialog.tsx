@@ -26,8 +26,7 @@ export type CancelOrderDialogProps = {
 };
 
 /**
- * Cancel an unpaid order from the back office: reason + "food was prepared"
- * (records the recipe ingredients as wastage). Reuses the POS
+ * Cancel an unpaid order from the back office: with a reason. Reuses the POS
  * `cancelOrderAction` (`orders.cancel`).
  */
 export default function CancelOrderDialog({ order, open, onClose, onCancelled }: CancelOrderDialogProps) {
@@ -38,7 +37,6 @@ export default function CancelOrderDialog({ order, open, onClose, onCancelled }:
       onClose={busy ? undefined : onClose}
       maxWidth="xs"
       fullWidth
-      slotProps={{ paper: { sx: { borderRadius: "20px" } } }}
     >
       {order ? <CancelForm order={order} busy={busy} setBusy={setBusy} onClose={onClose} onCancelled={onCancelled} /> : null}
     </Dialog>
@@ -85,7 +83,7 @@ function CancelForm({
 
   return (
     <>
-      <DialogTitle sx={{ fontFamily: "var(--font-display), Georgia, serif", fontSize: 24 }}>Cancel {order.invoiceNo}?</DialogTitle>
+      <DialogTitle sx={{ fontSize: 24 }}>Cancel {order.invoiceNo}?</DialogTitle>
       <DialogContent>
         <Typography variant="body2" sx={{ color: "text.secondary", mb: 2 }}>
           This unpaid order ({formatBDT(order.total)}) leaves the open list. This is recorded with your name.
@@ -110,7 +108,7 @@ function CancelForm({
         ) : null}
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
-        <Button onClick={onClose} disabled={busy} sx={{ minHeight: 44 }}>
+        <Button onClick={onClose} disabled={busy}>
           Keep order
         </Button>
         <Button
@@ -119,7 +117,7 @@ function CancelForm({
           disabled={busy}
           onClick={() => void submit()}
           startIcon={busy ? <CircularProgress size={16} sx={{ color: "inherit" }} /> : <Ban size={16} />}
-          sx={{ minHeight: 44 }}
+         
         >
           Cancel order
         </Button>

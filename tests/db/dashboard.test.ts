@@ -208,6 +208,7 @@ describe("getDashboard KPIs", () => {
       refunds: "50.00",
       avgOrderValue: "260.00",
       expenses: "100.00",
+      purchases: "0.00",
       cogs: "85.00",
       estimatedProfit: "25.00",
     });

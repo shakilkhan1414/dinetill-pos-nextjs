@@ -194,7 +194,7 @@ describe("updateProduct", () => {
     expect(readded.priceFrom).toBe("90.00");
   });
 
-  it("price/cost change writes one variant.price_change audit per changed variant, with before/after", async () => {
+  it("a price or cost change is saved on the changed sizes only", async () => {
     const p = await createProduct(prisma, admin, input("Tuna Taco"));
     const d = (await getProduct(prisma, p.id))!;
     const [five, eight, ten] = d.variants;
@@ -204,6 +204,12 @@ describe("updateProduct", () => {
       p.id,
       input("Tuna Taco", { variants: [{ ...five, price: "110.00" }, { ...eight, costPrice: "65" }, { ...ten }] }),
     );
+    const after = (await getProduct(prisma, p.id))!.variants;
+    expect(after.map((x) => [x.id, x.price, x.costPrice])).toEqual([
+      [five.id, "110.00", five.costPrice],
+      [eight.id, eight.price, "65.00"],
+      [ten.id, ten.price, ten.costPrice],
+    ]);
   });
 
   it("swapping two variant names and SKUs in one save works", async () => {
@@ -319,7 +325,7 @@ describe("listProducts / flags / availability / delete", () => {
     await setProductAvailability(prisma, admin, csm!.id, true);
   });
 
-  it("setProductFlags toggles popular/featured independently and audits", async () => {
+  it("setProductFlags toggles popular/featured independently", async () => {
     const p = await createProduct(prisma, admin, input("Flag Taco"));
     const a = await setProductFlags(prisma, admin, p.id, { isPopular: true });
     expect(a).toMatchObject({ isPopular: true, isFeatured: false });
@@ -336,7 +342,7 @@ describe("listProducts / flags / availability / delete", () => {
     expect([p.priceFrom, p.priceTo, p.variantCount]).toEqual(["150.00", "180.00", 3]);
   });
 
-  it("deleteProduct soft-deletes product + variants, hides it everywhere and audits", async () => {
+  it("deleteProduct soft-deletes product + variants, hides it everywhere", async () => {
     const p = await createProduct(prisma, admin, input("Chicken Delete Taco", { variants: [v("5 pcs", 5, "100", { sku: "DEL-T3" })] }));
     expect((await listProducts(prisma, { search: "chick" })).some((r) => r.id === p.id)).toBe(true);
     await deleteProduct(prisma, admin, p.id);

@@ -51,7 +51,8 @@ const printed = (lines: Line[], cpl = 32) => texts(layout(lines, cpl));
 const r = (l: string, rt: string, w = 32) => l + " ".repeat(w - l.length - rt.length) + rt;
 const alignR = (s: string, w = 32) => " ".repeat(w - [...s].length) + s;
 
-/** The owner's text layout without the logo (with the logo on, the logo replaces the shop-name text). */
+/** The owner's text layout without the logo. */
+const withLogo = { ...example, shop: { ...example.shop, logoUrl: "/media/shop/a.png" } };
 const NO_LOGO = { ...DEFAULT_RECEIPT_FIELDS, logo: false };
 
 describe("buildReceipt — owner's example at 32 chars", () => {
@@ -99,16 +100,16 @@ describe("buildReceipt — owner's example at 32 chars", () => {
     expect(out.some((t) => t.includes("BILL"))).toBe(false);
   });
 
-  it("marks the shop name bold double-size and centered (when there is no logo)", () => {
+  it("marks the shop name bold double-size and centered", () => {
     const first = buildReceipt(example, NO_LOGO)[0];
     expect(first).toEqual({ kind: "text", text: "DINETILL", align: "center", bold: true, size: "double" });
   });
 
-  it("with the logo on, the logo replaces the shop-name text", () => {
-    const lines = buildReceipt(example, DEFAULT_RECEIPT_FIELDS);
-    expect(lines[0]).toEqual({ kind: "logo" });
-    expect(printed(lines)).not.toContain("DINETILL");
-    expect(printed(lines)).toContain("Fresh & Delicious Food"); // tagline etc. still print
+  it("prints the shop's own logo above its name, and just the name when it has none", () => {
+    const lines = buildReceipt(withLogo, DEFAULT_RECEIPT_FIELDS);
+    expect(lines[0]).toEqual({ kind: "logo", src: "/media/shop/a.png" });
+    expect(lines[1]).toMatchObject({ text: "DINETILL", size: "double" });
+    expect(buildReceipt(example, DEFAULT_RECEIPT_FIELDS)[0]).toMatchObject({ text: "DINETILL" });
   });
 });
 
@@ -185,8 +186,8 @@ describe("buildReceipt — variants", () => {
   it("other toggles drop their rows; the logo is on by default and can be switched off", () => {
     const off = Object.fromEntries(RECEIPT_FIELD_KEYS.map((k) => [k, false])) as typeof DEFAULT_RECEIPT_FIELDS;
     expect(buildReceipt(example, off).filter((l) => l.kind === "text" || l.kind === "row")).toEqual([]);
-    expect(buildReceipt(example, DEFAULT_RECEIPT_FIELDS)[0]).toEqual({ kind: "logo" });
-    expect(buildReceipt(example, { ...DEFAULT_RECEIPT_FIELDS, logo: false }).some((l) => l.kind === "logo")).toBe(false);
+    expect(buildReceipt(withLogo, DEFAULT_RECEIPT_FIELDS)[0]).toMatchObject({ kind: "logo" });
+    expect(buildReceipt(withLogo, { ...DEFAULT_RECEIPT_FIELDS, logo: false }).some((l) => l.kind === "logo")).toBe(false);
   });
 
   it("quantities off puts the amount on the item's name line", () => {
@@ -241,10 +242,10 @@ describe("layout", () => {
   });
 
   it("separators fill the width; feed, logo and cut pass through", () => {
-    expect(layout([{ kind: "separator", char: "=" }, { kind: "feed", lines: 2 }, { kind: "logo" }, { kind: "cut" }], 48)).toEqual([
+    expect(layout([{ kind: "separator", char: "=" }, { kind: "feed", lines: 2 }, { kind: "logo", src: "/l.png" }, { kind: "cut" }], 48)).toEqual([
       { text: "=".repeat(48), align: "left", bold: false, size: "normal" },
       { kind: "feed", lines: 2 },
-      { kind: "logo" },
+      { kind: "logo", src: "/l.png" },
       { kind: "cut" },
     ]);
   });
@@ -375,10 +376,9 @@ describe("toHtml", () => {
     expect(html).toContain('<meta charset="utf-8">');
   });
 
-  it("shows the logo only with a logo URL", () => {
-    const lines: Line[] = [{ kind: "logo" }, { kind: "text", text: "x" }];
-    expect(toHtml(lines, { paperWidthMm: 80, charsPerLine: 48 })).not.toContain("<img");
-    expect(toHtml(lines, { paperWidthMm: 80, charsPerLine: 48, logoUrl: "/logo.png?a=1&b=2" })).toContain('<img src="/logo.png?a=1&amp;b=2"');
+  it("shows the logo and escapes its URL", () => {
+    expect(toHtml([{ kind: "text", text: "x" }], { paperWidthMm: 80, charsPerLine: 48 })).not.toContain("<img");
+    expect(toHtml([{ kind: "logo", src: "/logo.png?a=1&b=2" }], { paperWidthMm: 80, charsPerLine: 48 })).toContain('<img src="/logo.png?a=1&amp;b=2"');
   });
 });
 

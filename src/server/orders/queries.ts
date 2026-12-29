@@ -4,6 +4,7 @@ import { customRange } from "@/lib/dates";
 import { ForbiddenError, hasPermission } from "@/lib/rbac/check";
 import { money, type Db } from "@/server/pos/db";
 import { readOrderView, type OrderLineView, type OrderView } from "@/server/pos/orders";
+import type { OrderTypeKey } from "@/server/pos/schemas";
 import { computeRefundAmounts, refundableByMethod, type RefundOrderLine } from "./refund-math";
 import {
   OPEN_ORDER_STATUSES,
@@ -34,7 +35,7 @@ export type OrderListRow = {
   createdAt: Date;
   completedAt: Date | null;
   cashierName: string;
-  orderType: "DINE_IN" | "TAKEAWAY";
+  orderType: OrderTypeKey;
   tableNo: string | null;
   customerName: string | null;
   status: OrderStatusKey;
@@ -112,7 +113,7 @@ function filterWhere(f: ParsedOrderListFilter): Prisma.OrderWhereInput[] {
     // LIKE wildcards in the search are plain characters.
     const s = f.search.replace(/[\\%_]/g, "\\$&");
     and.push({
-      OR: [{ invoiceNo: { contains: s } }, { customerName: { contains: s } }, { tableNo: { contains: s } }],
+      OR: [{ invoiceNo: { contains: s } }, { customerName: { contains: s } }, { customerPhone: { contains: s } }, { tableNo: { contains: s } }],
     });
   }
   if (f.cashierId) and.push({ cashierId: f.cashierId });
@@ -271,15 +272,3 @@ function refundableLines(
   return out;
 }
 
-/* ------------------------------------------------------------------ labels */
-
-export const ORDER_STATUS_LABELS: Record<string, string> = {
-  PENDING: "Pending",
-  PREPARING: "Preparing",
-  READY: "Ready",
-  SERVED: "Served",
-  COMPLETED: "Completed",
-  CANCELLED: "Cancelled",
-  REFUNDED: "Refunded",
-  PARTIALLY_REFUNDED: "Partly refunded",
-};

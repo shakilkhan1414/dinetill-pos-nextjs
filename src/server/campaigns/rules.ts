@@ -30,7 +30,7 @@ export type Campaign = {
 };
 
 export const MANUAL_OFF = "Manual discounts are off while a campaign is running";
-export const CAMPAIGN_PRICE_CHANGED = "Add it again as a new item — the campaign price has changed";
+export const CAMPAIGN_PRICE_CHANGED = "The campaign price has changed. Add it again as a new item.";
 
 export function liveCampaigns(all: Campaign[], now: Date): Campaign[] {
   const t = now.getTime();

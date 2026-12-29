@@ -10,6 +10,7 @@ import { DomainError } from "@/server/errors";
 import { inTx, type Db, type Tx } from "@/server/pos/db";
 import { isRetryableTxError, isUniqueViolation } from "@/server/pos/orders";
 import { OPEN_SHIFT_FIRST } from "@/server/pos/schemas";
+import { getOpenShift } from "@/server/pos/shifts";
 import { textField } from "@/server/reports/export/csv";
 import {
   createExpenseInput,
@@ -37,8 +38,8 @@ dayjs.extend(timezone);
  * transaction on the acting user's open shift in the same transaction; once
  * that shift is closed, the expense's amount and register payment are frozen
  * (a correction is a register deposit). Every service asserts its permission
- * and is scoped to the user's branch; every mutation is audited in its
- * transaction.
+ * and is scoped to the user's branch; every
+ * mutation runs in one transaction.
  */
 
 const MANAGE = "expenses.manage" as const;
@@ -110,7 +111,7 @@ function toView(e: ExpenseWithView): ExpenseView {
         sessionId: b.sessionId,
         status: b.session.status,
         cashierName: b.session.user.name,
-        mine: b.session.status === "OPEN", // one shared drawer: today's open day is editable by anyone with expenses.manage
+        mine: b.session.status === "OPEN", // still editable while that day is open, by anyone with expenses.manage
       }
     : null;
   return {
@@ -173,16 +174,12 @@ async function lockSession(tx: Tx, sessionId: number) {
   return s ? { id: Number(s.id), userId: Number(s.userId), status: s.status } : null;
 }
 
-/** The branch's OPEN shift (the drawer's current day), locked; DomainError "Open your shift first" otherwise. */
-async function lockOwnOpenShift(tx: Tx, user: AuthUser): Promise<number> {
+/** The open day this user's cash comes from, locked for a change. */
+async function lockDrawer(tx: Tx, user: AuthUser): Promise<number> {
   // Exclusive lock straight away (no shared read first, so no lock-upgrade deadlock with a concurrent close).
-  const [s] = await tx.$queryRaw<{ id: number }[]>`
-    SELECT id FROM \`CashRegisterSession\`
-    WHERE branchId = ${user.branchId} AND status = 'OPEN'
-    ORDER BY openedAt DESC, id DESC LIMIT 1
-    FOR UPDATE`;
+  const s = await getOpenShift(tx, user, { exclusive: true });
   if (!s) throw new DomainError(OPEN_SHIFT_FIRST, "paidFromRegister");
-  return Number(s.id);
+  return s.id;
 }
 
 async function assertActiveCategory(tx: Tx, categoryId: number) {
@@ -217,11 +214,11 @@ export async function createExpense(
     inTx(db, async (tx) => {
       // Lock order: register session BEFORE the User row, like payments, refunds and shift
       // close (they hold the session and then need a shared lock on the User row for their
-      // audit/FK inserts). Taking User first deadlocked with those by the same user.
+      // FK inserts). Taking User first deadlocked with those by the same user.
       let sessionId: number | null = null;
       if (data.paidFromRegister) {
         try {
-          sessionId = await lockOwnOpenShift(tx, user);
+          sessionId = await lockDrawer(tx, user);
         } catch (e) {
           // The shift may have closed since the first attempt of this same request: replay it.
           const replay = await findByKey(tx, user, data.idempotencyKey);
@@ -303,9 +300,7 @@ async function lockExpense(tx: Tx, user: AuthUser, id: number) {
  * was paid from the register.
  * - Booked to a CLOSED shift: amount, date and register payment are locked
  *   (EXPENSE_LOCKED_CLOSED); category, method, note and receipt can change.
- * - Booked to another cashier's open shift: amount and register payment are
- *   locked (EXPENSE_LOCKED_OTHER).
- * - Booked to the user's own open shift: a new amount adjusts the CASH_EXPENSE
+ * - Booked to an open shift: a new amount adjusts the CASH_EXPENSE
  *   row in place; unticking "paid from register" removes that row.
  * - Not booked: ticking "paid from register" books it on the user's open shift.
  */
@@ -328,7 +323,7 @@ export async function updateExpense(
       if (data.categoryId !== before.categoryId) await assertActiveCategory(tx, data.categoryId);
 
       if (booking) {
-        const editable = booking.status === "OPEN"; // one shared drawer: any user with expenses.manage may adjust today's booking
+        const editable = booking.status === "OPEN"; // anyone with expenses.manage may adjust it while that day is open
         // A counted (closed) shift also freezes the date: the cash left the till on that shift's day.
         if (booking.status !== "OPEN" && (amountChanged || dateChanged || !data.paidFromRegister)) {
           throw new DomainError(EXPENSE_LOCKED_CLOSED, amountChanged ? "amount" : dateChanged ? "date" : "paidFromRegister");
@@ -339,7 +334,7 @@ export async function updateExpense(
           await tx.cashRegisterTransaction.update({ where: { id: booking.txnId }, data: { amount: amount.toFixed(2) } });
         }
       } else if (data.paidFromRegister) {
-        const sessionId = await lockOwnOpenShift(tx, user);
+        const sessionId = await lockDrawer(tx, user);
         await tx.cashRegisterTransaction.create({
           data: {
             sessionId,
@@ -374,8 +369,7 @@ export async function updateExpense(
 
 /**
  * Soft-deletes an expense (`expenses.delete`). Booked to an open shift: its
- * CASH_EXPENSE row is removed too — only on the user's own open shift
- * (another cashier's → EXPENSE_LOCKED_OTHER). Booked to a closed shift:
+ * CASH_EXPENSE row is removed too. Booked to a closed shift:
  * refused — the cash left the till in a counted shift, so the fix is a
  * register deposit.
  */
@@ -483,7 +477,7 @@ export async function getExpense(db: Db, user: AuthUser, id: number): Promise<Ex
   return readView(db, user, id);
 }
 
-const CSV_HEADERS = ["Date", "Expense #", "Category", "Amount", "Payment method", "Paid from register", "Note", "Receipt", "Recorded by"];
+const CSV_HEADERS = ["Date", "Expense #", "Category", "Amount", "Payment method", "Paid from till", "Note", "Receipt", "Recorded by"];
 
 /**
  * Every expense matching the filter (paging ignored, newest first, at most

@@ -5,14 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { runAction, type ActionResult } from "@/server/action";
-import {
-  createProduct,
-  deleteProduct,
-  setProductAvailability,
-  setProductFlags,
-  updateProduct,
-  type ProductListRow,
-} from "@/server/catalog/products";
+import { createProduct, deleteProduct, setProductAvailability, setProductFlags, updateProduct, type ProductListRow } from "@/server/catalog/products";
 import { idSchema, productInput } from "@/server/catalog/schemas";
 import { resolveMediaPath, saveImage } from "@/server/uploads";
 

@@ -1,5 +1,6 @@
 import Decimal from "decimal.js";
 import { roundMoney } from "@/lib/money";
+import { paymentMethodLabel } from "@/lib/receipt/documents";
 import { z } from "zod";
 
 /**
@@ -156,9 +157,9 @@ export function computeRefundAmounts(
  */
 export const FINAL_RESIDUE_ALLOWANCE = "0.05";
 
-export const refundMethodNotPaid = (m: RefundMethod) => `This order was not paid by ${m} — choose another method`;
+export const refundMethodNotPaid = (m: RefundMethod) => `This order was not paid by ${paymentMethodLabel(m)}. Choose another method.`;
 export const refundMethodExceeded = (m: RefundMethod, remaining: string) =>
-  `${m} can refund at most ৳${remaining} on this order — choose another method`;
+  `${paymentMethodLabel(m)} can refund at most ৳${remaining} on this order. Choose another method.`;
 
 /**
  * Checks `amount` against what `method` paid minus its earlier refunds:

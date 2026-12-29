@@ -2,6 +2,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { hashPassword } from "@/lib/auth/password";
 import type { AuthUser } from "@/lib/auth/login";
 import { assertPermission, canChangeOwnPassword } from "@/lib/rbac/check";
+import { FLOOR_ROLES } from "@/lib/rbac/permissions";
 import { DomainError } from "@/server/errors";
 import {
   assertCanManage,
@@ -29,11 +30,11 @@ const LOCK_WINDOW_MS = 15 * 60_000;
 
 export type RoleOption = { id: number; name: string };
 
-/** Roles the actor may assign: everything for admins, CASHIER only otherwise. */
+/** Roles the actor may assign: everything for admins, floor roles (cashier, kitchen) otherwise. */
 export async function listAssignableRoles(db: Db, actor: AuthUser): Promise<RoleOption[]> {
   assertPermission(actor, "employees.manage");
   const roles = await db.role.findMany({
-    where: isAdmin(actor) ? {} : { name: "CASHIER" },
+    where: isAdmin(actor) ? {} : { name: { in: [...FLOOR_ROLES] } },
     orderBy: { name: "asc" },
     select: { id: true, name: true },
   });

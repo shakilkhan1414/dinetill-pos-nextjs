@@ -6,7 +6,7 @@ import Button from "@mui/material/Button";
 import FormHelperText from "@mui/material/FormHelperText";
 import Typography from "@mui/material/Typography";
 import { ImagePlus, Trash2 } from "lucide-react";
-import { brand } from "@/theme/theme";
+import { ui } from "@/theme/tokens";
 
 export const IMAGE_ACCEPT = "image/jpeg,image/png,image/webp";
 export const IMAGE_MAX_BYTES = 2 * 1024 * 1024;
@@ -25,10 +25,12 @@ export type ImageFieldProps = {
   /** Server-side error for the image field. */
   error?: string;
   disabled?: boolean;
+  /** `contain` shows the whole image (logos); `cover` fills the square (photos). */
+  fit?: "cover" | "contain";
 };
 
 /** Image picker with preview, client-side type/size checks, and remove. The server re-validates. */
-export default function ImageField({ label = "Image", currentUrl, value, onChange, error, disabled }: ImageFieldProps) {
+export default function ImageField({ label = "Image", currentUrl, value, onChange, error, disabled, fit = "cover" }: ImageFieldProps) {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -63,8 +65,8 @@ export default function ImageField({ label = "Image", currentUrl, value, onChang
             height: 88,
             flexShrink: 0,
             borderRadius: "14px",
-            border: `1px dashed ${shownError ? brand.red : brand.line}`,
-            bgcolor: brand.creamDeep,
+            border: `1px dashed ${shownError ? ui.primary : ui.line}`,
+            bgcolor: ui.sunken,
             display: "grid",
             placeItems: "center",
             overflow: "hidden",
@@ -73,7 +75,7 @@ export default function ImageField({ label = "Image", currentUrl, value, onChang
         >
           {preview ? (
             // eslint-disable-next-line @next/next/no-img-element -- local /media and blob: previews
-            <img src={preview} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+            <img src={preview} alt="" style={{ width: "100%", height: "100%", objectFit: fit }} />
           ) : (
             <ImagePlus size={26} aria-hidden />
           )}

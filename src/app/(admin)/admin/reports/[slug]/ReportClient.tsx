@@ -1,8 +1,6 @@
 "use client";
 
-import { ALL_PAGE_SIZE, PAGE_SIZE_OPTIONS } from "@/lib/page-size";
 import { useEffect, useState, useTransition } from "react";
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc";
@@ -10,22 +8,18 @@ import timezone from "dayjs/plugin/timezone";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import InputAdornment from "@mui/material/InputAdornment";
-import LinearProgress from "@mui/material/LinearProgress";
 import MenuItem from "@mui/material/MenuItem";
-import Paper from "@mui/material/Paper";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
-import TableContainer from "@mui/material/TableContainer";
 import TableFooter from "@mui/material/TableFooter";
 import TableHead from "@mui/material/TableHead";
-import TablePagination from "@mui/material/TablePagination";
 import TableRow from "@mui/material/TableRow";
 import TableSortLabel from "@mui/material/TableSortLabel";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { ChevronLeft, Download, FileSearch, Search } from "lucide-react";
+import { Download, FileSearch } from "lucide-react";
+import { ALL_PAGE_SIZE } from "@/lib/page-size";
 import PageHeader from "@/components/admin/PageHeader";
 import DateRangeFilter from "@/components/dashboard/DateRangeFilter";
 import type { DashboardPreset } from "@/components/dashboard/range";
@@ -33,7 +27,11 @@ import { reportExportUrl, reportQuery, type ReportPageSize } from "@/components/
 import { formatBDT } from "@/lib/money";
 import { DHAKA_TZ } from "@/lib/dates";
 import type { ColumnKind, ReportCell, ReportColumn, ReportFilter, ReportGroup, ReportResult } from "@/server/reports/framework";
-import { brand } from "@/theme/theme";
+import { ui, srOnly } from "@/theme/tokens";
+import FilterBar from "@/components/admin/FilterBar";
+import Pager from "@/components/admin/Pager";
+import EmptyState from "@/components/ui/EmptyState";
+import SearchField from "@/components/ui/SearchField";
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -50,10 +48,8 @@ type State = {
   extra: Record<string, string>;
 };
 
-const SEARCH_MAX = 100;
 const PERIOD_KEYS = new Set(["period", "month", "year"]);
 const PRODUCT_KEYS = new Set(["product"]);
-const visuallyHidden = { position: "absolute", width: 1, height: 1, p: 0, m: -1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap", border: 0 } as const;
 const NUMERIC: ColumnKind[] = ["number", "money", "percent"];
 
 function show(kind: ColumnKind, v: ReportCell): string {
@@ -68,6 +64,7 @@ function show(kind: ColumnKind, v: ReportCell): string {
     case "date": {
       // A calendar day (YYYY-MM-DD); a full instant is shown as its Dhaka day.
       const raw = String(v);
+      if (/^\d{4}-\d{2}$/.test(raw)) return dayjs.utc(`${raw}-01`).format("MMMM YYYY");
       const d = raw.includes("T") ? dayjs(raw).tz(DHAKA_TZ) : dayjs.utc(raw);
       return d.isValid() ? d.format("D MMM YYYY") : raw;
     }
@@ -126,9 +123,7 @@ export default function ReportClient({
 
   // Carried over when the date range changes (page resets to 1).
   const keep: Record<string, string> = Object.fromEntries(
-    Array.from(new URLSearchParams(query({ preset: "today" }).slice(1)).entries()).filter(
-      ([k]) => k !== "preset" && k !== "from" && k !== "to",
-    ),
+    Array.from(new URLSearchParams(query({ preset: "today" }).slice(1)).entries()).filter(([k]) => k !== "preset" && k !== "from" && k !== "to"),
   );
 
   const searchable = result.columns.some((c) => c.kind === "text");
@@ -157,53 +152,31 @@ export default function ReportClient({
     </Button>
   );
 
-  const headerSx = {
-    bgcolor: brand.creamDeep,
-    color: "text.secondary",
-    fontWeight: 700,
-    fontSize: 12,
-    letterSpacing: "0.08em",
-    textTransform: "uppercase",
-    whiteSpace: "nowrap",
-  } as const;
+  const headerSx = { bgcolor: ui.sunken, color: ui.muted, fontWeight: 600, fontSize: 13, py: 1.25, whiteSpace: "nowrap" } as const;
 
   return (
-    <Box sx={{ maxWidth: 1360 }}>
-      <Button component={Link} href="/admin/reports" size="small" startIcon={<ChevronLeft size={16} />} sx={{ mb: 1, ml: -1 }}>
-        All reports
-      </Button>
+    <>
       <PageHeader
-        overline={`Reports · ${report.group}`}
         title={report.title}
+        back={{ href: "/admin/reports", label: "All reports" }}
         description={report.description}
         actions={[exportBtn("xlsx", "Excel"), exportBtn("csv", "CSV"), exportBtn("pdf", "PDF")]}
       />
 
       <Box sx={{ mb: 2 }}>
-        <DateRangeFilter key={`${state.preset}:${state.from}:${state.to}`} preset={state.preset} from={state.from} to={state.to} label={state.label} keep={keep} />
+        <DateRangeFilter
+          key={`${state.preset}:${state.from}:${state.to}`}
+          preset={state.preset}
+          from={state.from}
+          to={state.to}
+          label={state.label}
+          keep={keep}
+        />
       </Box>
 
       {searchable || report.filters.length ? (
-        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.5, mb: 2, position: "relative" }}>
-          {searchable ? (
-            <TextField
-              size="small"
-              placeholder="Search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              sx={{ flex: "1 1 240px", maxWidth: 360, bgcolor: "background.paper" }}
-              slotProps={{
-                htmlInput: { "aria-label": `Search ${report.title}`, maxLength: SEARCH_MAX },
-                input: {
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <Search size={16} />
-                    </InputAdornment>
-                  ),
-                },
-              }}
-            />
-          ) : null}
+        <FilterBar label="report" loading={navigating}>
+          {searchable ? <SearchField value={search} onChange={setSearch} placeholder="Search" ariaLabel={`Search ${report.title}`} /> : null}
           {report.filters.map((f) => {
             if (!f.options) return null;
             // Definitions with an "All" choice list it as { value: "" }; others (P&L group by) default to their first option.
@@ -212,7 +185,6 @@ export default function ReportClient({
               <TextField
                 key={f.key}
                 select
-                size="small"
                 label={f.label}
                 value={state.extra[f.key] ?? (hasAll ? "" : (f.options[0]?.value ?? ""))}
                 onChange={(e) => {
@@ -221,7 +193,6 @@ export default function ReportClient({
                   else delete extra[f.key];
                   go({ extra, search: state.search });
                 }}
-                sx={{ minWidth: 170, bgcolor: "background.paper" }}
               >
                 {f.options.map((o) => (
                   <MenuItem key={o.value || "__all"} value={o.value}>
@@ -241,10 +212,7 @@ export default function ReportClient({
               Clear filters
             </Button>
           ) : null}
-          {navigating ? (
-            <LinearProgress aria-label="Loading report" role="progressbar" sx={{ position: "absolute", left: 0, right: 0, bottom: -8, height: 2, borderRadius: 1 }} />
-          ) : null}
-        </Box>
+        </FilterBar>
       ) : null}
 
       {warning ? (
@@ -260,14 +228,23 @@ export default function ReportClient({
       ) : null}
 
       <Box aria-busy={navigating} sx={{ opacity: navigating ? 0.6 : 1, transition: "opacity 120ms" }}>
-        <Box role="status" aria-live="polite" sx={visuallyHidden}>
+        <Box role="status" aria-live="polite" sx={srOnly}>
           {navigating ? "Loading report" : `${result.total.toLocaleString("en-US")} ${result.total === 1 ? "row" : "rows"}`}
         </Box>
-        <TableContainer
-          component={Paper}
-          variant="outlined"
-          // Wide reports (daily/weekly/monthly sales…) scroll sideways inside this box so the last columns stay reachable.
-          sx={{ borderRadius: "14px", overflowX: "auto" }}
+        <Box
+          role="region"
+          aria-label={report.title}
+          tabIndex={0}
+          // Wide reports scroll sideways inside this box, with the first column kept in view.
+          sx={{
+            overflowX: "auto",
+            borderRadius: "16px",
+            border: `1px solid ${ui.line}`,
+            bgcolor: ui.surface,
+            "& tr > :first-of-type:not([colspan])": { position: "sticky", left: 0, zIndex: 1, bgcolor: ui.surface },
+            "&& thead tr > :first-of-type, && tfoot tr > :first-of-type": { bgcolor: ui.sunken },
+            "& tbody tr:last-child > td": { borderBottom: result.totals ? undefined : 0 },
+          }}
         >
           <Table aria-label={report.title} size="small">
             <TableHead>
@@ -287,19 +264,17 @@ export default function ReportClient({
             <TableBody>
               {result.rows.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={Math.max(1, result.columns.length)} sx={{ py: 6, textAlign: "center", border: 0 }}>
-                    <Box sx={{ display: "grid", justifyItems: "center", gap: 1 }}>
-                      <FileSearch size={40} color={brand.muted} aria-hidden />
-                      <Typography sx={{ fontWeight: 700 }}>{filtered ? "No rows match these filters" : "No data in this period"}</Typography>
-                      <Typography variant="body2" sx={{ color: "text.secondary" }}>
-                        {filtered ? "Try another search or clear the filters." : "Pick another date range above."}
-                      </Typography>
-                    </Box>
+                  <TableCell colSpan={Math.max(1, result.columns.length)} sx={{ border: 0 }}>
+                    <EmptyState
+                      icon={<FileSearch size={24} />}
+                      title={filtered ? "No rows match these filters" : "No data in this period"}
+                      hint={filtered ? "Try another search or clear the filters." : "Pick another date range above."}
+                    />
                   </TableCell>
                 </TableRow>
               ) : (
                 result.rows.map((r, i) => (
-                  <TableRow key={i} hover>
+                  <TableRow key={i}>
                     {result.columns.map((c) => (
                       <TableCell
                         key={c.key}
@@ -321,14 +296,14 @@ export default function ReportClient({
             </TableBody>
             {result.totals && result.rows.length > 0 ? (
               <TableFooter>
-                <TableRow sx={{ bgcolor: brand.creamDeep }}>
+                <TableRow sx={{ bgcolor: ui.sunken }}>
                   {result.columns.map((c, i) => {
                     const v = result.totals![c.key] ?? null;
                     return (
                       <TableCell
                         key={c.key}
                         align={align(c)}
-                        sx={{ fontWeight: 800, color: "text.primary", fontSize: 14, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}
+                        sx={{ fontWeight: 700, color: "text.primary", fontSize: 14, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}
                       >
                         {i === 0 && (v === null || v === "") ? "Total" : v === null ? "" : show(c.kind, v)}
                       </TableCell>
@@ -338,17 +313,14 @@ export default function ReportClient({
               </TableFooter>
             ) : null}
           </Table>
-        </TableContainer>
-        {result.total > 0 && state.pageSize !== "all" ? (
-          <TablePagination
-            component="div"
-            count={result.total}
-            page={Math.min(state.page - 1, Math.max(0, Math.ceil(result.total / state.pageSize) - 1))}
-            rowsPerPage={state.pageSize}
-            rowsPerPageOptions={PAGE_SIZE_OPTIONS}
-            onPageChange={(_, p) => go({ page: p + 1, search: state.search })}
-            onRowsPerPageChange={(e) => go({ pageSize: Number(e.target.value) === ALL_PAGE_SIZE ? "all" : (Number(e.target.value) as ReportPageSize), search: state.search })}
-            labelRowsPerPage="Per page"
+        </Box>
+        {state.pageSize !== "all" ? (
+          <Pager
+            total={result.total}
+            page={state.page}
+            pageSize={state.pageSize}
+            onPage={(page) => go({ page, search: state.search })}
+            onPageSize={(n) => go({ pageSize: n === ALL_PAGE_SIZE ? "all" : (n as ReportPageSize), search: state.search })}
           />
         ) : null}
         {result.totals && result.rows.length > 0 && (state.search || result.total > result.rows.length) ? (
@@ -359,11 +331,11 @@ export default function ReportClient({
           </Typography>
         ) : null}
         {(result.notes ?? []).map((n) => (
-          <Typography key={n} variant="caption" component="p" sx={{ color: "text.secondary", fontStyle: "italic", mt: 1 }}>
+          <Typography key={n} variant="caption" component="p" sx={{ color: "text.secondary", mt: 1 }}>
             {n}
           </Typography>
         ))}
       </Box>
-    </Box>
+    </>
   );
 }

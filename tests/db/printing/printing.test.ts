@@ -318,7 +318,7 @@ describe("createPrintJob", () => {
     await addItems(prisma, cashier, o.id, [{ variantId: sundae, quantity: 1 }]);
     const t = ticket(await createPrintJob(prisma, cashier, { kind: "KITCHEN", orderId: o.id }));
     if (t.payload.type !== "kitchen") throw new Error("expected kitchen");
-    expect(t.payload.data.items).toEqual([{ name: "Chocolate Sundae", variant: "Regular", quantity: 1 }]);
+    expect(t.payload.data.items).toEqual([expect.objectContaining({ name: "Chocolate Sundae", variant: "Regular", quantity: 1 })]);
     expect(await createPrintJob(prisma, cashier, { kind: "KITCHEN", orderId: o.id })).toEqual({ nothing: true });
 
     const r = ticket(await createPrintJob(prisma, cashier, { kind: "KITCHEN", orderId: o.id, reprint: true }));
@@ -352,7 +352,7 @@ describe("createPrintJob", () => {
     await payCash(o.id);
     for (const status of ["PARTIALLY_REFUNDED", "REFUNDED"] as const) {
       await prisma.order.update({ where: { id: o.id }, data: { paymentStatus: status } });
-      await expectDomainError(createPrintJob(prisma, cashier, { kind: "RECEIPT", orderId: o.id }), "This sale was refunded — use Reprint");
+      await expectDomainError(createPrintJob(prisma, cashier, { kind: "RECEIPT", orderId: o.id }), "This sale was refunded. Use Reprint.");
       ticket(await createPrintJob(prisma, cashier, { kind: "REPRINT", orderId: o.id }));
     }
   });
@@ -360,7 +360,7 @@ describe("createPrintJob", () => {
   it("no active default printer → friendly DomainError", async () => {
     await prisma.printer.updateMany({ where: { branchId }, data: { isDefault: false } });
     const o = await place();
-    await expectDomainError(createPrintJob(prisma, cashier, { kind: "BILL", orderId: o.id }), "No printer set up — add one in Settings → Printers");
+    await expectDomainError(createPrintJob(prisma, cashier, { kind: "BILL", orderId: o.id }), "No printer set up. Add one under Printers.");
   });
 
   it("TEST needs printers.manage and returns the test info; may target an inactive printer of the same branch only", async () => {

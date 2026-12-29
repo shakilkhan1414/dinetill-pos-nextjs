@@ -105,7 +105,7 @@ describe("built-in MANAGER / CASHIER", () => {
 });
 
 describe("custom roles", () => {
-  it("full CRUD with audit; reserved and duplicate names refused", async () => {
+  it("full CRUD; reserved and duplicate names refused", async () => {
     const r = await createRole(prisma, admin, { name: "  Shift   lead ", description: "Evenings", permissionKeys: ["pos.sell", "pos.sell", "orders.view_all"] });
     expect(r).toMatchObject({ name: "Shift lead", description: "Evenings", isSystem: false, readOnly: false, userCount: 0 });
     expect(r.permissionKeys).toEqual(["pos.sell", "orders.view_all"]);
@@ -120,7 +120,7 @@ describe("custom roles", () => {
     const u = await updateRole(prisma, admin, r.id, { name: "Shift supervisor", permissionKeys: ["pos.sell"] });
     expect(u).toMatchObject({ name: "Shift supervisor", permissionKeys: ["pos.sell"] });
 
-    // No-op update writes no audit row.
+    // A no-op update is fine.
     await updateRole(prisma, admin, r.id, { permissionKeys: ["pos.sell"] });
 
     await deleteRole(prisma, admin, r.id);
@@ -175,7 +175,7 @@ describe("delegated roles.manage cannot escalate (P8-R5)", () => {
       grantNotHeldMessage(["Shop settings"]),
     );
     // Cannot add a missing key to its own role.
-    await expectDomainError(updateRole(prisma, delegate, r.id, { permissionKeys: [...held] }), grantNotHeldMessage(["View audit log"]));
+    await expectDomainError(updateRole(prisma, delegate, r.id, { permissionKeys: [...held, "stock.manage"] }), grantNotHeldMessage(["Manage stock"]));
     // Cannot grant roles.manage to another role, nor create a role with it or with unheld keys.
     await expectDomainError(updateRole(prisma, delegate, roleId.CASHIER, { permissionKeys: [...ROLE_PERMISSIONS.CASHIER, "roles.manage"] }), GRANT_ROLES_MANAGE);
     await expectDomainError(createRole(prisma, delegate, { name: "Sneaky", permissionKeys: ["roles.manage"] }), GRANT_ROLES_MANAGE);
@@ -216,25 +216,25 @@ describe("delegated roles.manage cannot escalate (P8-R5)", () => {
 });
 
 describe("effect on the next request", () => {
-  it("a permission change is audited, seen by the next loadAuthUser and revokes the role's other sessions (Phase 9)", async () => {
+  it("a permission change is seen by the next loadAuthUser and revokes the role's other sessions", async () => {
     const before = await load("manager");
-    expect(before.permissions).not.toContain("audit.view");
+    expect(before.permissions).not.toContain("settings.manage");
     const sv = (await prisma.user.findUniqueOrThrow({ where: { id: before.id } })).sessionVersion;
     const token = { authUser: before, refreshedAt: 0, sv };
     const adminSv = (await prisma.user.findUniqueOrThrow({ where: { id: admin.id } })).sessionVersion;
-    await updateRole(prisma, admin, roleId.MANAGER, { permissionKeys: [...ROLE_PERMISSIONS.MANAGER] });
+    await updateRole(prisma, admin, roleId.MANAGER, { permissionKeys: [...ROLE_PERMISSIONS.MANAGER, "settings.manage"] });
     const after = await load("manager");
-    expect(after.permissions).toContain("audit.view");
+    expect(after.permissions).toContain("settings.manage");
     // The manager's existing session is revoked (sessionVersion bumped in the same tx) …
     expect(await refreshAuthToken(token, 60_001, prisma)).toBeNull();
     expect(await sessionUserFrom({ authUser: before, sv }, prisma)).toBeNull();
     // … a new sign-in sees the new grants; the actor (not on the role) is untouched.
     const sv2 = (await prisma.user.findUniqueOrThrow({ where: { id: before.id } })).sessionVersion;
     expect(sv2).toBe(sv + 1);
-    expect((await sessionUserFrom({ authUser: before, sv: sv2 }, prisma))!.permissions).toContain("audit.view");
+    expect((await sessionUserFrom({ authUser: before, sv: sv2 }, prisma))!.permissions).toContain("settings.manage");
     expect((await prisma.user.findUniqueOrThrow({ where: { id: admin.id } })).sessionVersion).toBe(adminSv);
     await updateRole(prisma, admin, roleId.MANAGER, { permissionKeys: ROLE_PERMISSIONS.MANAGER });
-    expect((await load("manager")).permissions).not.toContain("audit.view");
+    expect((await load("manager")).permissions).not.toContain("settings.manage");
   });
 });
 

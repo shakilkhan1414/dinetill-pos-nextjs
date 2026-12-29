@@ -267,7 +267,7 @@ export const monthlySales = timeReport(
   "monthly-sales",
   "Monthly sales",
   "Sales per calendar month, limited to the selected range.",
-  [{ key: "month", label: "Month", kind: "text" }],
+  [{ key: "month", label: "Month", kind: "date" }],
   async (days) => groupDays(days, (d) => d.slice(0, 7), (k) => ({ month: k })),
 );
 
@@ -284,7 +284,7 @@ export const yearlySales = timeReport(
 const PRODUCT_COLUMNS: ReportColumn[] = [
   { key: "category", label: "Category", kind: "text" },
   { key: "product", label: "Product", kind: "text", width: 2 },
-  { key: "variant", label: "Variant", kind: "text" },
+  { key: "variant", label: "Size", kind: "text" },
   { key: "orders", label: "Orders", kind: "number", align: "right" },
   { key: "quantity", label: "Quantity", kind: "number", align: "right" },
   { key: "refundedQty", label: "Refunded qty", kind: "number", align: "right" },
@@ -297,7 +297,7 @@ const PRODUCT_COLUMNS: ReportColumn[] = [
 export const productSales: ReportDefinition = {
   slug: "product-sales",
   title: "Product sales",
-  description: "Per product and variant: orders, quantity, pieces, line sales, refunds and net.",
+  description: "For every product and size: orders, quantity, pieces, line sales, refunds and net.",
   group: "Sales",
   permission: "reports.sales",
   async run(db, user, p) {

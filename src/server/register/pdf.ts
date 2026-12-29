@@ -67,7 +67,7 @@ export function sessionToPdf(r: SessionReport): Promise<Buffer> {
   // Facts (two columns)
   const facts = [
     `Day #${r.id}`,
-    `Register: ${r.registerName}`,
+    `Till: ${r.registerName}`,
     `Cashier: ${r.cashierName}`,
     `Status: ${r.status === "OPEN" ? "OPEN (not closed yet)" : "Closed"}`,
     `Opened: ${stamp(r.openedAt)}`,

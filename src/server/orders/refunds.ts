@@ -20,9 +20,6 @@ import {
 export {
   checkRefundMethod,
   computeRefundAmounts,
-  FINAL_RESIDUE_ALLOWANCE,
-  refundMethodExceeded,
-  refundMethodNotPaid,
   refundableByMethod,
   refundOrderInput,
   remainingRequest,
@@ -101,9 +98,9 @@ async function existingRefund(db: Db, user: AuthUser, orderId: number, key: unkn
  * amounts per computeRefundAmounts (what the customer actually paid; the final
  * refund makes Σ refunds = Order.total), capped per method by what that method
  * paid minus its earlier refunds; Refund + RefundItems, OrderItem.refundedQty,
- * Order.refundedAmount and REFUNDED / PARTIALLY_REFUNDED status; optional
- * REFUND_RETURN stock; CASH_REFUND on the refunder's open register session
- * (required for CASH); audit `order.refund`.
+ * Order.refundedAmount and REFUNDED / PARTIALLY_REFUNDED status; CASH_REFUND on
+ * the refunder's open register session (required for CASH). Counted stock is not
+ * put back: returned food is thrown away (Stock → Receive when it is resold).
  * Idempotent by `idempotencyKey`: a repeat (or a concurrent duplicate) returns the first refund.
  */
 export async function refundOrder(
@@ -173,9 +170,9 @@ export async function refundOrder(
           throw e;
         }
 
-        // Cash leaves the drawer only for a non-zero CASH refund: that needs the refunder's open shift.
+        // Cash leaves the drawer only for a non-zero CASH refund: from the refunder's till, or the one that took the money.
         const movesCash = data.method === "CASH" && new Decimal(amounts.total).gt(0);
-        const shift = movesCash ? await getOpenShift(tx, user) : null;
+        const shift = movesCash ? await getOpenShift(tx, user, { prefer: order.registerSessionId }) : null;
         if (movesCash && !shift) throw new DomainError(OPEN_SHIFT_FIRST);
 
         const refund = await tx.refund.create({

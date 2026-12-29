@@ -127,7 +127,7 @@ export function toPdf(report: ItemSalesReport): Promise<Buffer> {
 
   // Product table
   const cols: Col[] = [
-    { header: "Product — Variant", width: 140, align: "left" },
+    { header: "Product (size)", width: 140, align: "left" },
     { header: "Orders", width: 40, align: "right" },
     { header: "Qty", width: 35, align: "right" },
     { header: "Refunded", width: 50, align: "right" },
@@ -175,7 +175,7 @@ export function toPdf(report: ItemSalesReport): Promise<Buffer> {
     for (const p of report.products) {
       drawRow(
         [
-          `${p.productName} — ${p.variantName}`,
+          `${p.productName} (${p.variantName})`,
           n(p.orders),
           n(p.quantity),
           n(p.refundedQty),
@@ -230,7 +230,7 @@ const weight = (c: ReportColumn) => c.width ?? (c.kind === "text" ? 1.6 : c.kind
 /** Any report as an A4 PDF (landscape beyond 7 columns): title, period, table with repeated header, totals, notes. */
 export function reportToPdf(result: ReportResult, meta: ExportMeta): Promise<Buffer> {
   const landscape = result.columns.length > 7;
-  const title = `DineTill — ${meta.title}`;
+  const title = `DineTill: ${meta.title}`;
   const doc = new PDFDocument({
     size: "A4",
     layout: landscape ? "landscape" : "portrait",

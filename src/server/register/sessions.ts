@@ -7,6 +7,7 @@ import { DomainError } from "@/server/errors";
 import { inTx, money, type Db, type Tx } from "@/server/pos/db";
 import { isRetryableTxError, isUniqueViolation } from "@/server/pos/orders";
 import { OPEN_ORDER_STATUSES } from "@/server/pos/schemas";
+import { getOpenShift } from "@/server/pos/shifts";
 import {
   CLOSE_KEY_REUSED,
   closeShiftInput,
@@ -98,6 +99,13 @@ export function assertCanActOn(user: AuthUser, sessionUserId: number): void {
   if (sessionUserId !== user.id) throw new ForbiddenError();
 }
 
+/** As `assertCanActOn`, and while a day is open also anyone who sells from that same drawer. */
+async function assertCanUse(db: Db, user: AuthUser, s: { id: number; userId: number; status: string }): Promise<void> {
+  const other = s.userId !== user.id && !hasPermission(user, MANAGE) && hasPermission(user, SELL);
+  if (other && s.status === "OPEN" && (await getOpenShift(db, user))?.id === s.id) return;
+  assertCanActOn(user, s.userId);
+}
+
 async function unpaidOrdersOf(db: Db, branchId: number, userId: number): Promise<UnpaidOrderWarning[]> {
   const orders = await db.order.findMany({
     where: { branchId, cashierId: userId, paymentStatus: "UNPAID", status: { in: [...OPEN_ORDER_STATUSES] } },
@@ -116,8 +124,8 @@ async function readSummary(db: Db, id: number): Promise<SessionSummary> {
 /**
  * Closes a shift: under an exclusive lock on the session row, expected =
  * computeExpected(opening, transactions), difference = counted − expected,
- * status CLOSED + closedAt/closedBy, audited. The session's owner or a user
- * with `register.manage` may close it. Idempotent by `idempotencyKey`: the same
+ * status CLOSED + closedAt/closedBy. Its owner, whoever shares
+ * the drawer, or a user with `register.manage` may close it. Idempotent by `idempotencyKey`: the same
  * key returns the closed session; any other close of a closed shift is
  * refused, so a double or concurrent close closes once. Open orders don't
  * block the close; the owner's unpaid open orders come back as warnings.
@@ -130,7 +138,7 @@ export async function closeShift(db: Db, user: AuthUser, input: CloseShiftInput,
     const done = await db.cashRegisterSession.findUnique({ where: { idempotencyKey: data.idempotencyKey }, include: summaryInclude });
     if (!done) return null;
     if (done.branchId !== user.branchId || done.id !== data.sessionId) throw new DomainError(CLOSE_KEY_REUSED);
-    assertCanActOn(user, done.userId);
+    if (done.closedById !== user.id) assertCanActOn(user, done.userId);
     return { session: toSummary(done, null), unpaidOrders: await unpaidOrdersOf(db, done.branchId, done.userId) };
   };
   const first = await replay();
@@ -143,7 +151,7 @@ export async function closeShift(db: Db, user: AuthUser, input: CloseShiftInput,
         const [row] = await tx.$queryRaw<{ id: number; branchId: number; userId: number; status: string; idempotencyKey: string | null }[]>`
           SELECT id, branchId, userId, status, idempotencyKey FROM \`CashRegisterSession\` WHERE id = ${data.sessionId} FOR UPDATE`;
         if (!row || Number(row.branchId) !== user.branchId) throw new DomainError(SESSION_NOT_FOUND);
-        assertCanActOn(user, Number(row.userId));
+        await assertCanUse(tx, user, { id: Number(row.id), userId: Number(row.userId), status: row.status });
         if (row.status !== "OPEN") {
           if (row.idempotencyKey === data.idempotencyKey) return null; // a concurrent duplicate won: replay below
           throw new DomainError(SHIFT_ALREADY_CLOSED);
@@ -197,7 +205,7 @@ export async function closeShift(db: Db, user: AuthUser, input: CloseShiftInput,
 /**
  * Corrects the counted cash of a CLOSED day (`register.manage`: owner or manager), e.g. when the
  * cashier typed the wrong amount at "End day". Expected cash is never recomputed — it stays as stored
- * at close — so the difference is simply new count − expected. There is no audit table, so the
+ * at close — so the difference is simply new count − expected. The
  * correction (old → new, who, when, why) is appended to the day's note.
  */
 export async function correctCount(db: Db, user: AuthUser, input: CorrectCountInput, now = new Date()): Promise<SessionSummary> {
@@ -209,13 +217,13 @@ export async function correctCount(db: Db, user: AuthUser, input: CorrectCountIn
     const [row] = await tx.$queryRaw<{ id: number; branchId: number; status: string }[]>`
       SELECT id, branchId, status FROM \`CashRegisterSession\` WHERE id = ${data.sessionId} FOR UPDATE`;
     if (!row || Number(row.branchId) !== user.branchId) throw new DomainError(SESSION_NOT_FOUND);
-    if (row.status !== "CLOSED") throw new DomainError("Only a closed day's count can be corrected — end the day first");
+    if (row.status !== "CLOSED") throw new DomainError("Only a closed day's count can be corrected. End the day first.");
     const s = await tx.cashRegisterSession.findUniqueOrThrow({ where: { id: data.sessionId } });
     const expected = s.expectedBalance!.toFixed(2);
-    const before = s.countedBalance ? s.countedBalance.toFixed(2) : "—";
+    const before = s.countedBalance ? s.countedBalance.toFixed(2) : "none";
     const when = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dhaka" }).format(now);
     const line = `Count corrected ${before} → ${counted} by ${user.name} on ${when}: ${data.reason}`;
-    const note = [s.note, line].filter(Boolean).join("\n").slice(0, 1000);
+    const note = [s.note, line].filter(Boolean).join("\n").slice(-500);
     const updated = await tx.cashRegisterSession.update({
       where: { id: data.sessionId },
       data: { countedBalance: counted, difference: computeDifference(counted, expected), note },
@@ -272,11 +280,11 @@ export async function listSessions(db: Db, user: AuthUser, input: ListSessionsIn
   return { rows: rows.map((r) => toSummary(r, live.get(r.id) ?? null)), total };
 }
 
-/** One session summary (owner or register.manage), or null when missing / another branch. */
+/** One session summary (owner, shared open drawer, or register.manage), or null when missing / another branch. */
 export async function getSessionSummary(db: Db, user: AuthUser, id: number): Promise<SessionSummary | null> {
-  const s = await db.cashRegisterSession.findFirst({ where: { id, branchId: user.branchId }, select: { id: true, userId: true } });
+  const s = await db.cashRegisterSession.findFirst({ where: { id, branchId: user.branchId }, select: { id: true, userId: true, status: true } });
   if (!s) return null;
-  assertCanActOn(user, s.userId);
+  await assertCanUse(db, user, s);
   return readSummary(db, s.id);
 }
 
@@ -344,7 +352,7 @@ export async function createRegister(db: Db, user: AuthUser, input: { name: stri
 async function lockRegister(tx: Tx, user: AuthUser, id: number) {
   const [row] = await tx.$queryRaw<{ id: number; branchId: number }[]>`
     SELECT id, branchId FROM \`CashRegister\` WHERE id = ${id} FOR UPDATE`;
-  if (!row || Number(row.branchId) !== user.branchId) throw new DomainError("Register not found");
+  if (!row || Number(row.branchId) !== user.branchId) throw new DomainError("Till not found");
   return tx.cashRegister.findUniqueOrThrow({ where: { id }, select: { id: true, name: true, isActive: true } });
 }
 

@@ -103,7 +103,7 @@ DineTill must never use `root`, and the database server must never run open.
 - either add `?allowPublicKeyRetrieval=true` to `DATABASE_URL` (`mysql://dinetill:<password>@127.0.0.1:3306/dinetill?allowPublicKeyRetrieval=true`) and **check** that `npm run db:deploy`, `backup.ps1` and a sign-in still work, including after restarting the MySQL service;
 - or create the user `IDENTIFIED WITH mysql_native_password BY '<password>'` (in MySQL 8.4 this plugin is off by default: add `mysql_native_password=ON` under `[mysqld]` first).
 
-**Memory setting (all MariaDB/MySQL choices).** XAMPP ships `innodb_buffer_pool_size=16M`, far too small for a year of sales (see [PERFORMANCE.md](PERFORMANCE.md)). Under `[mysqld]` in `my.ini` set `innodb_buffer_pool_size=512M` (or about 25 % of the PC's RAM), then restart the database service.
+**Memory setting (all MariaDB/MySQL choices).** XAMPP ships `innodb_buffer_pool_size=16M`, far too small for a year of sales. Under `[mysqld]` in `my.ini` set `innodb_buffer_pool_size=512M` (or about 25 % of the PC's RAM), then restart the database service.
 
 Run `preflight.ps1` and the restore drill below before going live. Table names are stored in lowercase on Windows; when moving a database to a Linux server, set `lower_case_table_names=1` there **before** the server is first initialised (see [scripts/backup/restore.md](../scripts/backup/restore.md#moving-to-linux-lower_case_table_names)).
 

@@ -29,8 +29,8 @@ dayjs.extend(timezone);
  * on the purchase date, next to expenses (rent, salary, gas …). A cash purchase made while
  * the day is open is taken out of the drawer (CASH_PURCHASE on the open shift), so the
  * end-of-day expected cash is right. Every service
- * asserts `purchases.manage`, is scoped to the user's branch and audits its
- * mutation in the same transaction.
+ * asserts `purchases.manage`, and is scoped to the
+ * user's branch.
  */
 
 const PERMISSION = "purchases.manage" as const;

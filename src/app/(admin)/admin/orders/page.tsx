@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import Box from "@mui/material/Box";
-import Skeleton from "@mui/material/Skeleton";
 import { inclusiveDhakaDates, rangeLabel, toSearchParams } from "@/components/dashboard/range";
 import { prisma } from "@/lib/db";
 import { hasPermission } from "@/lib/rbac/check";
@@ -9,9 +7,10 @@ import { requirePageUser } from "@/lib/rbac/page";
 import { parseRangeParams } from "@/server/analytics/dashboard";
 import { listOrders } from "@/server/orders/queries";
 import { parseOrdersUrl } from "@/server/orders/schemas";
+import PageSkeleton from "@/components/admin/PageSkeleton";
 import OrdersClient from "./OrdersClient";
 
-export const metadata: Metadata = { title: "Orders · DineTill POS" };
+export const metadata: Metadata = { title: "Orders" };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -71,7 +70,7 @@ async function Orders({ searchParams }: { searchParams: SearchParams }) {
       range={{ preset, from, to, label: rangeLabel(preset, range), params: rangeParams }}
       cashiers={cashiers.map((c) => ({ id: c.id, name: c.deletedAt ? `${c.name} (removed)` : c.name }))}
       can={{
-        print: hasPermission(user, "pos.sell"),
+        print: hasPermission(user, "pos.sell") || hasPermission(user, "orders.view_all"),
         cancel: hasPermission(user, "orders.cancel"),
         refund: hasPermission(user, "orders.refund"),
       }}
@@ -79,23 +78,9 @@ async function Orders({ searchParams }: { searchParams: SearchParams }) {
   );
 }
 
-function OrdersSkeleton() {
-  return (
-    <Box sx={{ maxWidth: 1360 }} aria-busy="true" aria-label="Loading orders">
-      <Skeleton variant="rounded" width={120} height={16} sx={{ mb: 1 }} />
-      <Skeleton variant="rounded" width={220} height={40} sx={{ mb: 3 }} />
-      <Skeleton variant="rounded" height={40} sx={{ mb: 2, maxWidth: 640, borderRadius: "14px" }} />
-      <Skeleton variant="rounded" height={56} sx={{ mb: 2, borderRadius: "14px" }} />
-      {Array.from({ length: 8 }, (_, i) => (
-        <Skeleton key={i} variant="rounded" height={56} sx={{ mb: 1, borderRadius: "14px" }} />
-      ))}
-    </Box>
-  );
-}
-
 export default function OrdersPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <Suspense fallback={<OrdersSkeleton />}>
+    <Suspense fallback={<PageSkeleton label="orders" filters rowHeight={60} />}>
       <Orders searchParams={searchParams} />
     </Suspense>
   );

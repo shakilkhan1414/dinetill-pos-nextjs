@@ -14,28 +14,19 @@ import FormControlLabel from "@mui/material/FormControlLabel";
 import MenuItem from "@mui/material/MenuItem";
 import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
-import ToggleButton from "@mui/material/ToggleButton";
-import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
-import {
-  DEFAULT_RECEIPT_FIELDS,
-  RECEIPT_FIELD_KEYS,
-  RECEIPT_LOGO_URL,
-  buildReceipt,
-  toHtml,
-  type ReceiptFieldKey,
-  type ReceiptFields,
-} from "@/lib/receipt";
-import { sampleReceipt } from "./sample-receipt";
-import type { ActionResult } from "@/server/action";
+import { DEFAULT_RECEIPT_FIELDS, RECEIPT_FIELD_KEYS, buildReceipt, toHtml, type ReceiptFieldKey, type ReceiptFields } from "@/lib/receipt";
 import type { PrinterConfig } from "@/server/printing/printers";
 import { defaultCharsPerLine, printerInput, type PrinterInput } from "@/server/printing/schemas";
-import { brand } from "@/theme/theme";
+import { ui } from "@/theme/tokens";
+import Segmented from "@/components/ui/Segmented";
+import { callAction } from "@/lib/call-action";
+import { sampleReceipt } from "./sample-receipt";
 import { createPrinterAction, updatePrinterAction } from "./actions";
 import type { ShopInfo } from "./PrintersClient";
 
 const FIELD_LABELS: Record<ReceiptFieldKey, string> = {
-  logo: "Logo",
+  logo: "Shop logo",
   shopName: "Shop name",
   tagline: "Tagline",
   address: "Address",
@@ -131,10 +122,10 @@ function ReceiptPreview({ html, paperWidthMm }: { html: string; paperWidthMm: nu
         width,
         maxWidth: "100%",
         height: 520,
-        border: `1px solid ${brand.line}`,
+        border: `1px solid ${ui.line}`,
         borderRadius: "8px",
         bgcolor: "#fff",
-        boxShadow: "0 6px 18px rgba(43,37,35,0.08)",
+        boxShadow: ui.shadowMd,
       }}
     />
   );
@@ -184,7 +175,6 @@ export default function PrinterForm({
       toHtml(buildReceipt(sampleReceipt(shop), f.receiptFields), {
         paperWidthMm: width,
         charsPerLine: cols,
-        logoUrl: RECEIPT_LOGO_URL,
       }),
     [shop, f.receiptFields, width, cols],
   );
@@ -201,12 +191,7 @@ export default function PrinterForm({
       return;
     }
     startTransition(async () => {
-      let r: ActionResult<PrinterConfig>;
-      try {
-        r = editing ? await updatePrinterAction({ id: editing.id, printer: input }) : await createPrinterAction(input);
-      } catch {
-        r = { ok: false, error: "Could not reach the server. Please try again." };
-      }
+      const r = await callAction(() => (editing ? updatePrinterAction({ id: editing.id, printer: input }) : createPrinterAction(input)));
       if (r.ok) {
         onSaved(r.data, !editing);
         return;
@@ -223,7 +208,7 @@ export default function PrinterForm({
   return (
     <Dialog open onClose={busy ? undefined : onClose} maxWidth="lg" fullWidth aria-labelledby="printer-dialog-title">
       <Box component="form" noValidate onSubmit={submit}>
-        <DialogTitle id="printer-dialog-title" sx={{ fontWeight: 700 }}>
+        <DialogTitle id="printer-dialog-title">
           {editing ? `Edit ${editing.name}` : "Add printer"}
         </DialogTitle>
         <DialogContent sx={{ display: "grid", gap: 3, gridTemplateColumns: { xs: "1fr", md: "minmax(0,1fr) auto" }, pt: "8px !important" }}>
@@ -244,17 +229,17 @@ export default function PrinterForm({
               <Typography variant="subtitle2" sx={{ mb: 1 }}>
                 Paper
               </Typography>
-              <ToggleButtonGroup exclusive size="small" value={f.paper} onChange={(_, v: Paper | null) => v && setPaper(v)} disabled={busy}>
-                <ToggleButton value="58" sx={{ textTransform: "none", px: 2 }}>
-                  58mm · 32 chars
-                </ToggleButton>
-                <ToggleButton value="80" sx={{ textTransform: "none", px: 2 }}>
-                  80mm · 48 chars
-                </ToggleButton>
-                <ToggleButton value="custom" sx={{ textTransform: "none", px: 2 }}>
-                  Custom
-                </ToggleButton>
-              </ToggleButtonGroup>
+              <Segmented
+                ariaLabel="Paper"
+                value={f.paper}
+                onChange={setPaper}
+                disabled={busy}
+                options={[
+                  { value: "58", label: "58 mm" },
+                  { value: "80", label: "80 mm" },
+                  { value: "custom", label: "Custom" },
+                ]}
+              />
               {f.paper === "custom" ? (
                 <Box sx={{ display: "flex", gap: 1, mt: 1.5, flexWrap: "wrap" }}>
                   <TextField
@@ -336,7 +321,7 @@ export default function PrinterForm({
             </Typography>
           </Box>
         </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
+        <DialogActions>
           {editing ? (
             <Button
               onClick={async () => {

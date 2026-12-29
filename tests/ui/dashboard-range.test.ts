@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { customRange, presetRange, type RangePreset } from "@/lib/dates";
 import { parseRangeParams } from "@/server/analytics/dashboard";
+import { previousRange } from "@/server/analytics/breakdowns";
 import { rangeLabel, toSearchParams, toQueryString } from "@/components/dashboard/range";
-import { compactBDT } from "@/components/dashboard/chart-utils";
+import { changePercent, compactBDT, hourLabel } from "@/components/dashboard/chart-utils";
 
 // 10 Dec 2026, 15:00 Dhaka (a Thursday).
 const NOW = new Date("2026-12-10T09:00:00Z");
@@ -67,5 +68,29 @@ describe("toSearchParams", () => {
 describe("compactBDT", () => {
   it("formats axis ticks compactly", () => {
     expect([0, 850, 1200, 12_000, 1_500_000].map(compactBDT)).toEqual(["৳0", "৳850", "৳1.2k", "৳12k", "৳1.5M"]);
+  });
+});
+
+describe("dashboard labels", () => {
+  it("names the hours", () => {
+    expect([0, 9, 12, 23].map(hourLabel)).toEqual(["12 AM", "9 AM", "12 PM", "11 PM"]);
+  });
+  it("compares with the previous period, and says nothing when there is none", () => {
+    expect(changePercent("150.00", "100.00")).toBe(50);
+    expect(changePercent("50.00", "100.00")).toBe(-50);
+    expect(changePercent("50.00", "0.00")).toBeNull();
+  });
+});
+
+describe("previousRange", () => {
+  it("compares a running day with the same hours of the day before", () => {
+    const today = presetRange("today", NOW, WSD);
+    const prev = previousRange(today, NOW);
+    expect(prev.start).toEqual(presetRange("yesterday", NOW, WSD).start);
+    expect(NOW.getTime() - prev.end.getTime()).toBe(24 * 3600_000);
+  });
+  it("compares a whole month with the calendar month before", () => {
+    const last = presetRange("last_month", NOW, WSD); // November
+    expect(previousRange(last, NOW)).toEqual({ start: new Date("2026-09-30T18:00:00Z"), end: new Date("2026-10-30T18:00:00Z") });
   });
 });

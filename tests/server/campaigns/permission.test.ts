@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { visibleNavItems } from "@/components/admin/Sidebar";
+import { visibleNav } from "@/components/admin/nav";
 import type { AuthUser } from "@/lib/auth/login";
 import { ForbiddenError } from "@/lib/rbac/check";
 import { ROLE_PERMISSIONS } from "@/lib/rbac/permissions";
@@ -16,7 +16,7 @@ describe("campaigns.manage", () => {
     expect(ROLE_PERMISSIONS.CASHIER).not.toContain("campaigns.manage");
   });
   it("alone decides who sees the Campaigns link", () => {
-    const labels = (p: Parameters<typeof visibleNavItems>[0]) => visibleNavItems(p).map((i) => i.label);
+    const labels = (p: Parameters<typeof visibleNav>[0]) => visibleNav(p).flatMap((g) => g.items).map((i) => i.label);
     expect(labels(["products.manage"])).not.toContain("Campaigns");
     expect(labels(["campaigns.manage"])).toContain("Campaigns");
   });

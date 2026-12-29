@@ -9,34 +9,23 @@ import CircularProgress from "@mui/material/CircularProgress";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import InputAdornment from "@mui/material/InputAdornment";
 import MenuItem from "@mui/material/MenuItem";
-import Paper from "@mui/material/Paper";
-import Snackbar from "@mui/material/Snackbar";
 import Switch from "@mui/material/Switch";
 import Tab from "@mui/material/Tab";
 import Tabs from "@mui/material/Tabs";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { Archive, Copy, Printer, RefreshCw } from "lucide-react";
+import ImageField, { EMPTY_IMAGE, type ImageValue } from "@/components/admin/ImageField";
 import PageHeader from "@/components/admin/PageHeader";
-import type { ActionResult } from "@/server/action";
 import type { BackupStatus } from "@/server/settings/backup";
 import type { SettingsInput } from "@/server/settings/schemas";
 import type { SettingsView } from "@/server/settings/settings";
-import { brand } from "@/theme/theme";
-import { backupStatusAction, saveSettingsAction } from "./actions";
+import { ui } from "@/theme/tokens";
+import Panel from "@/components/ui/Panel";
+import { useToast } from "@/components/ui/Toast";
+import { callAction } from "@/lib/call-action";
+import { backupStatusAction, saveLogoAction, saveSettingsAction } from "./actions";
 import type { SettingsTab } from "./tabs";
-
-type Toast = { severity: "success" | "error" | "info"; message: string };
-
-const NETWORK_ERROR = "Could not reach the server. Please try again.";
-
-async function call<T>(action: () => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
-  try {
-    return await action();
-  } catch {
-    return { ok: false, error: NETWORK_ERROR };
-  }
-}
 
 /* ------------------------------------------------------------- form draft */
 
@@ -51,6 +40,8 @@ type Draft = {
   taxInclusive: boolean;
   totalRounding: string;
   takeawayChargePerItem: string;
+  serviceChargeRate: string;
+  deliveryCharge: string;
   requireRegisterSession: boolean;
   invoicePrefix: string;
   invoicePadding: string;
@@ -71,7 +62,7 @@ type FormTab = Exclude<SettingsTab, "printing">;
 
 const TAB_KEYS: Record<FormTab, DraftKey[]> = {
   general: ["shopName", "tagline", "address", "phone", "weekStartDay"],
-  tax: ["taxEnabled", "taxRate", "taxInclusive", "totalRounding", "takeawayChargePerItem", "requireRegisterSession"],
+  tax: ["taxEnabled", "taxRate", "taxInclusive", "totalRounding", "takeawayChargePerItem", "serviceChargeRate", "deliveryCharge", "requireRegisterSession"],
   invoice: ["invoicePrefix", "invoicePadding", "receiptHeader", "receiptFooter", "businessInfo"],
   security: ["passwordMinLength", "sessionTimeoutMinutes"],
   backup: ["backupFolder", "backupKeepDays", "backupTime"],
@@ -98,6 +89,8 @@ function draftOf(v: SettingsView): Draft {
     taxInclusive: v.taxInclusive,
     totalRounding: String(v.totalRounding),
     takeawayChargePerItem: v.takeawayChargePerItem,
+    serviceChargeRate: v.serviceChargeRate,
+    deliveryCharge: v.deliveryCharge,
     requireRegisterSession: v.requireRegisterSession,
     invoicePrefix: v.invoicePrefix,
     invoicePadding: String(v.invoicePadding),
@@ -138,7 +131,7 @@ function fileSize(n: number): string {
 function Section({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
   return (
     <Box sx={{ mb: 3.5 }}>
-      <Typography variant="h6" component="h2" sx={{ fontWeight: 700, mb: description ? 0.5 : 2 }}>
+      <Typography component="h2" sx={{ fontSize: 16.5, fontWeight: 700, mb: description ? 0.5 : 2 }}>
         {title}
       </Typography>
       {description ? (
@@ -169,7 +162,7 @@ export default function SettingsClient({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [backup, setBackup] = useState(initialBackup);
-  const [toast, setToast] = useState<Toast | null>(null);
+  const toast = useToast();
   const [saving, startSaving] = useTransition();
   const [refreshing, startRefresh] = useTransition();
 
@@ -207,18 +200,33 @@ export default function SettingsClient({
 
   const refreshBackup = () =>
     startRefresh(async () => {
-      const r = await call(() => backupStatusAction());
+      const r = await callAction(() => backupStatusAction());
       if (r.ok) setBackup(r.data);
-      else setToast({ severity: "error", message: r.error });
+      else toast({ severity: "error", message: r.error });
+    });
+
+  // The logo saves as soon as it is picked or removed.
+  const saveLogo = (v: ImageValue) =>
+    startSaving(async () => {
+      const form = new FormData();
+      if (v.file) form.set("image", v.file);
+      const r = await callAction(() => saveLogoAction(form));
+      if (!r.ok) {
+        setErrors({ image: r.fieldErrors?.image ?? r.error });
+        return;
+      }
+      setErrors((e) => ({ ...e, image: "" }));
+      setView((prev) => ({ ...prev, logo: r.data.logo }));
+      toast({ severity: "success", message: r.data.logo ? "Logo saved" : "Logo removed" });
     });
 
   const save = (t: FormTab) =>
     startSaving(async () => {
       setErrors({});
-      const r = await call(() => saveSettingsAction(payloadOf(draft, TAB_KEYS[t])));
+      const r = await callAction(() => saveSettingsAction(payloadOf(draft, TAB_KEYS[t])));
       if (!r.ok) {
         setErrors(r.fieldErrors ?? {});
-        setToast({ severity: "error", message: r.error });
+        toast({ severity: "error", message: r.error });
         return;
       }
       setView(r.data);
@@ -229,12 +237,12 @@ export default function SettingsClient({
         for (const k of TAB_KEYS[t]) (next as Record<DraftKey, unknown>)[k] = fresh[k];
         return next;
       });
-      setToast({ severity: "success", message: `${TAB_LABELS[t]} saved` });
+      toast({ severity: "success", message: `${TAB_LABELS[t]} saved` });
       if (t === "backup") refreshBackup();
     });
 
   const saveBar = (t: FormTab, note?: ReactNode) => (
-    <Box sx={{ display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap", pt: 2, borderTop: `1px solid ${brand.line}` }}>
+    <Box sx={{ display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap", pt: 2, borderTop: `1px solid ${ui.line}` }}>
       <Button
         variant="contained"
         onClick={() => save(t)}
@@ -270,7 +278,7 @@ export default function SettingsClient({
   const panels: Record<SettingsTab, ReactNode> = {
     general: (
       <>
-        <Section title="Shop" description="Shown on receipts, bills and the POS header.">
+        <Section title="Shop" description="Printed at the top of receipts, bills and refund slips.">
           <Box sx={grid}>
             {text("shopName", "Shop name", undefined, { required: true, slotProps: { htmlInput: { maxLength: 80 } } })}
             {text("phone", "Phone", undefined, { slotProps: { htmlInput: { maxLength: 30 } } })}
@@ -292,6 +300,9 @@ export default function SettingsClient({
             </TextField>
             {text("address", "Address", undefined, { multiline: true, minRows: 2, sx: { gridColumn: { md: "1 / -1" } }, slotProps: { htmlInput: { maxLength: 500 } } })}
           </Box>
+        </Section>
+        <Section title="Logo" description="Printed above the shop name. Dark artwork on a white background prints best. Saves right away.">
+          <ImageField label="Shop logo" fit="contain" currentUrl={view.logo} value={EMPTY_IMAGE} onChange={saveLogo} error={errors.image || undefined} disabled={saving} />
         </Section>
         {saveBar("general")}
       </>
@@ -324,9 +335,15 @@ export default function SettingsClient({
             </TextField>
           </Box>
         </Section>
-        <Section title="Takeaway service charge" description="A charge added to every takeaway order for each item (quantity), e.g. 4 items at ৳10 = ৳40. It is added after VAT and is not discounted. Set 0 for no charge.">
-          <Box sx={grid}>
-            {text("takeawayChargePerItem", "Service charge per item", "Taka per item on takeaway orders; 0 = none", {
+        <Section title="Charges by order type" description="Added after VAT and never discounted. Leave a charge at 0 to switch it off.">
+          <Box sx={{ ...grid, gridTemplateColumns: { xs: "1fr", md: "repeat(3, 1fr)" } }}>
+            {text("serviceChargeRate", "Dine-in service charge", "Percent of the food total, after discounts", {
+              slotProps: { input: { endAdornment: <InputAdornment position="end">%</InputAdornment> }, htmlInput: { inputMode: "decimal" } },
+            })}
+            {text("takeawayChargePerItem", "Takeaway packing charge", "Per item: 4 items at ৳10 add ৳40", {
+              slotProps: { input: { startAdornment: <InputAdornment position="start">৳</InputAdornment> }, htmlInput: { inputMode: "decimal" } },
+            })}
+            {text("deliveryCharge", "Delivery charge", "Filled in on delivery orders; staff can change it", {
               slotProps: { input: { startAdornment: <InputAdornment position="start">৳</InputAdornment> }, htmlInput: { inputMode: "decimal" } },
             })}
           </Box>
@@ -345,7 +362,7 @@ export default function SettingsClient({
           </Box>
           <Typography variant="body2" sx={{ mt: 1.5 }}>
             Next invoice looks like{" "}
-            <Box component="span" sx={{ fontFamily: "monospace", fontWeight: 700, bgcolor: brand.creamDeep, px: 0.75, py: 0.25, borderRadius: 1 }}>
+            <Box component="span" sx={{ fontFamily: "monospace", fontWeight: 700, bgcolor: ui.sunken, px: 0.75, py: 0.25, borderRadius: 1 }}>
               {sampleInvoice}
             </Box>
           </Typography>
@@ -353,7 +370,7 @@ export default function SettingsClient({
         <Section title="Receipt text" description="Up to 12 lines / 500 characters each. Printed centred on receipts and bills.">
           <Box sx={{ display: "grid", gap: 2 }}>
             {text("receiptHeader", "Header", "Above the items, e.g. “Welcome to our restaurant”", { multiline: true, minRows: 2 })}
-            {text("receiptFooter", "Footer", "Below the total, e.g. “Thank you — come again!”", { multiline: true, minRows: 2 })}
+            {text("receiptFooter", "Footer", "Below the total, e.g. “Thank you, come again!”", { multiline: true, minRows: 2 })}
             {text("businessInfo", "Business info", "BIN / VAT registration, trade licence…", { multiline: true, minRows: 2 })}
           </Box>
         </Section>
@@ -417,8 +434,8 @@ export default function SettingsClient({
               alignItems: "flex-start",
               gap: 1,
               p: 1.5,
-              bgcolor: brand.charcoal,
-              color: brand.cream,
+              bgcolor: ui.ink,
+              color: ui.onInk,
               borderRadius: "10px",
               fontFamily: "monospace",
               fontSize: 13,
@@ -431,11 +448,11 @@ export default function SettingsClient({
               size="small"
               variant="outlined"
               startIcon={<Copy size={14} />}
-              sx={{ color: brand.cream, borderColor: "rgba(251,246,238,0.4)", flexShrink: 0 }}
+              sx={{ color: ui.onInk, borderColor: ui.inkLine, flexShrink: 0 }}
               onClick={() =>
                 navigator.clipboard.writeText(installCommand).then(
-                  () => setToast({ severity: "success", message: "Command copied" }),
-                  () => setToast({ severity: "error", message: "Could not copy — select the text instead" }),
+                  () => toast({ severity: "success", message: "Command copied" }),
+                  () => toast({ severity: "error", message: "Could not copy. Select the text instead." }),
                 )
               }
             >
@@ -453,7 +470,7 @@ export default function SettingsClient({
     ),
     printing: (
       <Box sx={{ display: "grid", justifyItems: "start", gap: 1.5 }}>
-        <Printer size={36} color={brand.muted} aria-hidden />
+        <Printer size={36} color={ui.muted} aria-hidden />
         <Typography sx={{ fontWeight: 700 }}>Printers have their own page</Typography>
         <Typography variant="body2" sx={{ color: "text.secondary", maxWidth: 560 }}>
           Receipt paper, layout and copies, and kitchen tickets (currently {view.kitchenTicketEnabled ? "on" : "off"}) are set up under Printers.
@@ -467,16 +484,16 @@ export default function SettingsClient({
 
   return (
     <Box sx={{ maxWidth: 960 }}>
-      <PageHeader overline="Settings" title="Shop settings" description="Shop details, tax, invoices, security and backups for this branch." />
+      <PageHeader title="Shop settings" description="Your shop's details, tax and charges, receipts, security and backups." />
 
-      <Paper variant="outlined" sx={{ borderRadius: "14px", overflow: "hidden" }}>
+      <Panel flush>
         <Tabs
           value={tab}
           onChange={(_, t: SettingsTab) => changeTab(t)}
           variant="scrollable"
           scrollButtons="auto"
           aria-label="Settings sections"
-          sx={{ borderBottom: `1px solid ${brand.line}`, px: { xs: 1, md: 2 } }}
+          sx={{ borderBottom: `1px solid ${ui.line}`, px: { xs: 1, md: 2 } }}
         >
           {(Object.keys(TAB_LABELS) as SettingsTab[]).map((t) => (
             <Tab
@@ -485,27 +502,13 @@ export default function SettingsClient({
               id={`settings-tab-${t}`}
               aria-controls={`settings-panel-${t}`}
               label={dirty(t) ? `${TAB_LABELS[t]} •` : TAB_LABELS[t]}
-              sx={{ textTransform: "none", fontWeight: 600 }}
             />
           ))}
         </Tabs>
         <Box role="tabpanel" id={`settings-panel-${tab}`} aria-labelledby={`settings-tab-${tab}`} sx={{ p: { xs: 2, md: 3.5 } }}>
           {panels[tab]}
         </Box>
-      </Paper>
-
-      <Snackbar
-        open={toast !== null}
-        autoHideDuration={toast?.severity === "error" ? 8000 : 4000}
-        onClose={(_, reason) => reason !== "clickaway" && setToast(null)}
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-      >
-        {toast ? (
-          <Alert severity={toast.severity} variant="filled" onClose={() => setToast(null)} sx={{ width: "100%" }}>
-            {toast.message}
-          </Alert>
-        ) : undefined}
-      </Snackbar>
+      </Panel>
     </Box>
   );
 }
@@ -534,9 +537,9 @@ function BackupStatusCard({ status, refreshing, onRefresh }: { status: BackupSta
   }
   const ageDays = (new Date(status.checkedAt).getTime() - new Date(status.latest.modifiedAt).getTime()) / 86_400_000;
   return (
-    <Paper variant="outlined" sx={{ borderRadius: "14px", p: 2.5, mb: 3.5, bgcolor: brand.cream }}>
+    <Box sx={{ borderRadius: "14px", p: 2.5, mb: 3.5, bgcolor: ui.sunken }}>
       <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 1.5 }}>
-        <Archive size={20} color={brand.red} aria-hidden />
+        <Archive size={20} color={ui.primary} aria-hidden />
         <Typography sx={{ fontWeight: 700, flex: 1 }}>Latest backup</Typography>
         {refresh}
       </Box>
@@ -568,6 +571,6 @@ function BackupStatusCard({ status, refreshing, onRefresh }: { status: BackupSta
           The latest backup is {Math.floor(ageDays)} days old. Check that the daily task is installed and read backup.log in the folder.
         </Alert>
       ) : null}
-    </Paper>
+    </Box>
   );
 }

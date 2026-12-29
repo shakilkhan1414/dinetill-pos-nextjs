@@ -3,17 +3,14 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
-import { brand } from "@/theme/theme";
+import { ChefHat, ReceiptText, Smartphone } from "lucide-react";
+import Logo from "@/components/brand/Logo";
 import { currentUser } from "@/lib/rbac/page";
 import { postLoginRedirect } from "@/lib/rbac/routes";
-import LoginForm, { LoginCardFrame } from "./LoginForm";
+import { ui } from "@/theme/tokens";
+import LoginForm, { LoginCard } from "./LoginForm";
 
-export const metadata: Metadata = { title: "Sign in · DineTill POS" };
-
-// Faint scattered-cloche texture for the cream backdrop.
-const pattern = `url("data:image/svg+xml,${encodeURIComponent(
-  `<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'><g fill='none' stroke='${brand.red}' stroke-opacity='0.07' stroke-width='2' stroke-linecap='round'><path d='M14 40a14 14 0 0 1 28 0z'/><path d='M10 45h36'/><circle cx='28' cy='23' r='2.5'/><path d='M74 98a14 14 0 0 1 28 0z'/><path d='M70 103h36'/><circle cx='88' cy='81' r='2.5'/></g></svg>`,
-)}")`;
+export const metadata: Metadata = { title: "Sign in" };
 
 /** Already signed in → straight to the role home instead of showing the form. */
 async function SignedInRedirect() {
@@ -22,34 +19,56 @@ async function SignedInRedirect() {
   return null;
 }
 
+const POINTS = [
+  { icon: ReceiptText, title: "One-tap checkout", text: "Cash, card and mobile wallets, split any way the guest asks." },
+  { icon: ChefHat, title: "Kitchen in step", text: "Orders reach the kitchen screen the moment they are placed." },
+  { icon: Smartphone, title: "Any screen", text: "The same till on a phone, a tablet or the counter." },
+];
+
 export default function LoginPage() {
   return (
-    <Box
-      component="main"
-      sx={{
-        minHeight: "100dvh",
-        display: "grid",
-        placeItems: "center",
-        px: 2,
-        py: 6,
-        bgcolor: "background.default",
-        backgroundImage: `radial-gradient(60rem 30rem at 50% -10%, rgba(232,163,61,0.22), transparent 70%), radial-gradient(40rem 24rem at 100% 110%, rgba(178,58,40,0.10), transparent 70%), ${pattern}`,
-      }}
-    >
+    <Box component="main" sx={{ minHeight: "100dvh", display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(0, 1.1fr) minmax(0, 1fr)" }, bgcolor: ui.surface }}>
       <Suspense fallback={null}>
         <SignedInRedirect />
       </Suspense>
-      <Box sx={{ width: "100%", maxWidth: 420 }}>
-        <Suspense fallback={<LoginCardFrame />}>
-          <LoginForm />
-        </Suspense>
-        <Typography
-          variant="caption"
-          component="p"
-          sx={{ mt: 3, textAlign: "center", color: "text.secondary", letterSpacing: "0.08em" }}
-        >
-          Staff access only · DineTill POS
-        </Typography>
+      <Box
+        sx={{
+          display: { xs: "none", md: "flex" },
+          flexDirection: "column",
+          justifyContent: "space-between",
+          gap: 6,
+          p: { md: 5, lg: 7 },
+          bgcolor: ui.ink,
+          color: ui.onInk,
+        }}
+      >
+        <Logo size={42} />
+        <Box>
+          <Typography component="p" sx={{ fontSize: "clamp(2rem, 1rem + 2.6vw, 3.4rem)", fontWeight: 700, letterSpacing: "-0.035em", lineHeight: 1.08, maxWidth: 520, textWrap: "balance" }}>
+            Take the order, feed the table, close the day.
+          </Typography>
+          <Box component="ul" sx={{ listStyle: "none", m: 0, mt: 5, p: 0, display: "grid", gap: 2.5, maxWidth: 460 }}>
+            {POINTS.map(({ icon: Icon, title, text }) => (
+              <Box component="li" key={title} sx={{ display: "flex", gap: 2 }}>
+                <Box component="span" aria-hidden sx={{ display: "block", color: ui.accent, flexShrink: 0, mt: "2px" }}>
+                  <Icon size={22} />
+                </Box>
+                <Box>
+                  <Typography sx={{ fontWeight: 650 }}>{title}</Typography>
+                  <Typography sx={{ color: ui.onInkMuted, fontSize: 15 }}>{text}</Typography>
+                </Box>
+              </Box>
+            ))}
+          </Box>
+        </Box>
+        <Typography sx={{ color: ui.onInkMuted, fontSize: 13.5 }}>For restaurant staff. Accounts are created by the owner.</Typography>
+      </Box>
+      <Box sx={{ display: "grid", alignContent: "center", justifyItems: "center", px: { xs: 2.5, sm: 4 }, py: 5 }}>
+        <Box sx={{ width: "100%", maxWidth: 380 }}>
+          <Suspense fallback={<LoginCard />}>
+            <LoginForm />
+          </Suspense>
+        </Box>
       </Box>
     </Box>
   );

@@ -1,28 +1,10 @@
-import { brand } from "@/theme/theme";
-
-/**
- * Chart tokens. Brand red leads, saffron follows, then muted earthy/cool
- * complements (validated for adjacent-pair separation on white; series are
- * always also named in a legend or table, so identity is never colour-alone).
- */
-export const CHART = {
-  primary: brand.red,
-  secondary: brand.saffron,
-  text: brand.charcoal,
-  muted: brand.muted,
-  grid: "#EFE6D8",
-  surface: "#FFFFFF",
-} as const;
-
-export const CATEGORICAL = [brand.red, brand.saffron, "#3F6DB5", "#4E8F5C", "#9A5B2E"] as const;
-
-/** Colour follows the method, never its rank. */
+/** Payment methods in the order they are listed everywhere. */
 export const PAYMENT_METHODS = [
-  { key: "CASH", label: "Cash", color: CATEGORICAL[0] },
-  { key: "CARD", label: "Card", color: CATEGORICAL[1] },
-  { key: "BKASH", label: "bKash", color: CATEGORICAL[2] },
-  { key: "NAGAD", label: "Nagad", color: CATEGORICAL[3] },
-  { key: "ROCKET", label: "Rocket", color: CATEGORICAL[4] },
+  { key: "CASH", label: "Cash" },
+  { key: "CARD", label: "Card" },
+  { key: "BKASH", label: "bKash" },
+  { key: "NAGAD", label: "Nagad" },
+  { key: "ROCKET", label: "Rocket" },
 ] as const;
 
 export function paymentLabel(method: string): string {
@@ -42,4 +24,11 @@ export function compactBDT(n: number): string {
 /** Plot value for a 2-dp money string (rendering only; never used for sums). */
 export const plot = (money: string): number => Number(money);
 
-export const allZero = (values: string[] | number[]): boolean => values.every((v) => Number(v) === 0);
+/** 0 → "12 AM", 13 → "1 PM". */
+export const hourLabel = (h: number) => `${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`;
+
+/** Change against the previous period in whole percent; null when there is nothing to compare with. */
+export function changePercent(current: string | number, previous: string | number): number | null {
+  const before = Number(previous);
+  return before > 0 ? Math.round(((Number(current) - before) / before) * 100) : null;
+}

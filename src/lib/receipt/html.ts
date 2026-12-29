@@ -1,7 +1,7 @@
 import { layout } from "./layout";
 import type { LaidOutLine, Line } from "./types";
 
-export type HtmlOptions = { paperWidthMm: number; charsPerLine: number; logoUrl?: string };
+export type HtmlOptions = { paperWidthMm: number; charsPerLine: number };
 
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -12,7 +12,7 @@ export function htmlFontSizeMm(paperWidthMm: number, charsPerLine: number): numb
   return Math.round((printable / (Math.max(1, charsPerLine) * 0.6)) * 100) / 100;
 }
 
-function lineHtml(l: LaidOutLine, logoUrl: string | undefined): string {
+function lineHtml(l: LaidOutLine): string {
   if ("text" in l) {
     const style = [
       l.align !== "left" ? `text-align:${l.align}` : "",
@@ -24,7 +24,7 @@ function lineHtml(l: LaidOutLine, logoUrl: string | undefined): string {
     return `<div class="l"${style ? ` style="${style}"` : ""}>${esc(l.text) || "&nbsp;"}</div>`;
   }
   if (l.kind === "feed") return `<div class="l">${"&nbsp;<br>".repeat(l.lines - 1)}&nbsp;</div>`;
-  if (l.kind === "logo") return logoUrl ? `<div class="logo"><img src="${esc(logoUrl)}" alt=""></div>` : "";
+  if (l.kind === "logo") return `<div class="logo"><img src="${esc(l.src)}" alt=""></div>`;
   return `<div class="cut"></div>`;
 }
 
@@ -33,7 +33,7 @@ export function toHtml(lines: Line[], opts: HtmlOptions): string {
   const w = opts.paperWidthMm;
   const font = htmlFontSizeMm(w, opts.charsPerLine);
   const body = layout(lines, opts.charsPerLine)
-    .map((l) => lineHtml(l, opts.logoUrl))
+    .map(lineHtml)
     .join("\n");
   return `<!DOCTYPE html>
 <html>

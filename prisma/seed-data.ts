@@ -1,13 +1,14 @@
-import bcrypt from "bcryptjs";
+import * as bcrypt from "@node-rs/bcrypt";
 import type { PrismaClient } from "../src/generated/prisma/client";
 import { PERMISSIONS, ROLE_PERMISSIONS, type SystemRoleName } from "../src/lib/rbac/permissions";
 
 const BCRYPT_COST = 12;
 
 const ROLE_DESCRIPTIONS: Record<SystemRoleName, string> = {
-  SUPER_ADMIN: "Full access",
+  SUPER_ADMIN: "Runs the whole back office",
   MANAGER: "Runs the shop day to day",
   CASHIER: "Takes orders at the counter",
+  KITCHEN: "Cooks from the kitchen display",
 };
 
 // Dev-only demo credentials. The production seed (seed-prod.ts) refuses to run
@@ -16,6 +17,7 @@ export const DEMO_USERS = [
   { username: "admin", password: "Admin@12345", name: "Admin", role: "SUPER_ADMIN", maxDiscountPercent: 100, designation: "Owner" },
   { username: "manager", password: "Manager@12345", name: "Manager", role: "MANAGER", maxDiscountPercent: 10, designation: "Manager" },
   { username: "cashier", password: "Cashier@12345", name: "Cashier", role: "CASHIER", maxDiscountPercent: 5, designation: "Cashier" },
+  { username: "kitchen", password: "Kitchen@12345", name: "Kitchen", role: "KITCHEN", maxDiscountPercent: 0, designation: "Cook" },
 ] as const;
 
 // Starter fast-food menu for development. Categories with countsPieces feed the "pieces sold" figures.
@@ -67,6 +69,32 @@ const PRODUCTS: ProductSeed[] = [
   { name: "Iced Lemon Tea", slug: "iced-lemon-tea", category: "drinks", variants: [{ name: "Regular", pieces: 0, price: "80" }] },
   { name: "Chocolate Milkshake", slug: "chocolate-milkshake", category: "drinks", variants: [{ name: "Regular", pieces: 0, price: "160" }] },
   { name: "Coffee", slug: "coffee", category: "drinks", variants: [{ name: "Regular", pieces: 0, price: "90" }] },
+];
+
+/** Add-on groups and the categories whose products ask them. None is required, and the products the DB tests sell have none. */
+const MODIFIER_GROUPS = [
+  { name: "Burger extras", min: 0, max: 5, categories: ["burgers"], options: [["Extra cheese", "30"], ["Fried egg", "25"], ["Beef bacon", "60"], ["Jalapeños", "20"], ["Extra patty", "110"]] },
+  { name: "Leave out", min: 0, max: 4, categories: ["burgers", "wraps-and-sandwiches"], options: [["No onion", "0"], ["No tomato", "0"], ["No mayo", "0"], ["No pickles", "0"]] },
+  { name: "Spice level", min: 0, max: 1, categories: ["fried-chicken"], options: [["Mild", "0"], ["Medium", "0"], ["Extra hot", "0"]] },
+  { name: "Pizza toppings", min: 0, max: 5, categories: ["pizza"], options: [["Extra cheese", "80"], ["Mushrooms", "50"], ["Black olives", "50"], ["Chicken", "90"]] },
+  { name: "Dips", min: 0, max: 3, categories: ["fried-chicken", "fries-and-sides"], options: [["Garlic mayo", "20"], ["BBQ sauce", "20"], ["Cheese sauce", "40"]] },
+];
+
+/** Bottled drinks are counted; everything cooked to order is not. */
+const COUNTED: Record<string, { quantity: number; lowStockAt: number }> = {
+  "sprite-250ml": { quantity: 48, lowStockAt: 12 },
+  water: { quantity: 96, lowStockAt: 24 },
+};
+
+const TABLES = [
+  { area: "Main hall", prefix: "T", count: 8, seats: 4 },
+  { area: "Rooftop", prefix: "R", count: 4, seats: 6 },
+];
+
+const CUSTOMERS = [
+  { name: "Nadia Rahman", phone: "01700000001", address: "House 12, Road 5, Dhanmondi, Dhaka", note: "Ring the bell twice" },
+  { name: "Tanvir Hasan", phone: "01700000002", address: "Flat 4B, Lake View, Gulshan 1, Dhaka", note: null },
+  { name: "Farhan Ahmed", phone: "01700000003", address: null, note: "No onion in anything" },
 ];
 
 const EXPENSE_CATEGORIES = [
@@ -192,7 +220,7 @@ export async function runSeed(prisma: PrismaClient, opts: { force?: boolean } = 
 
   // Users + employees
   for (const u of DEMO_USERS) {
-    const passwordHash = await bcrypt.hash(u.password, BCRYPT_COST);
+    const passwordHash = await bcrypt.hash(u.password, { cost: BCRYPT_COST });
     const roleId = roleIds.get(u.role)!;
     const user = await prisma.user.upsert({
       where: { username: u.username },
@@ -238,12 +266,56 @@ export async function runSeed(prisma: PrismaClient, opts: { force?: boolean } = 
       },
     });
     for (const [vi, v] of p.variants.entries()) {
+      const stock = COUNTED[p.slug];
       await prisma.productVariant.upsert({
         where: { productId_name: { productId: product.id, name: v.name } },
         update: {},
-        create: { productId: product.id, name: v.name, piecesPerUnit: v.pieces, price: v.price, sortOrder: vi },
+        create: {
+          productId: product.id,
+          name: v.name,
+          piecesPerUnit: v.pieces,
+          price: v.price,
+          sortOrder: vi,
+          ...(stock
+            ? {
+                trackStock: true,
+                stockQty: stock.quantity,
+                lowStockAt: stock.lowStockAt,
+                stockMovements: { create: { branchId, type: "RECEIVE", quantity: stock.quantity, balance: stock.quantity, note: "Opening stock" } },
+              }
+            : {}),
+        },
       });
     }
+  }
+
+  // Add-ons: a group that exists is left as the shop has edited it.
+  for (const [gi, g] of MODIFIER_GROUPS.entries()) {
+    if (await prisma.modifierGroup.findUnique({ where: { name: g.name }, select: { id: true } })) continue;
+    const products = await prisma.product.findMany({ where: { deletedAt: null, category: { slug: { in: g.categories } } }, select: { id: true } });
+    await prisma.modifierGroup.create({
+      data: {
+        name: g.name,
+        minSelect: g.min,
+        maxSelect: g.max,
+        sortOrder: gi,
+        options: { create: g.options.map(([name, price], sortOrder) => ({ name, price, sortOrder })) },
+        products: { create: products.map((p) => ({ productId: p.id, sortOrder: gi })) },
+      },
+    });
+  }
+
+  for (const t of TABLES) {
+    for (let n = 1; n <= t.count; n++) {
+      await prisma.diningTable.upsert({
+        where: { branchId_name: { branchId, name: `${t.prefix}${n}` } },
+        update: {},
+        create: { branchId, name: `${t.prefix}${n}`, area: t.area, seats: t.seats, sortOrder: n },
+      });
+    }
+  }
+  for (const c of CUSTOMERS) {
+    await prisma.customer.upsert({ where: { branchId_phone: { branchId, phone: c.phone } }, update: {}, create: { ...c, branchId } });
   }
 
   await prisma.printer.upsert({

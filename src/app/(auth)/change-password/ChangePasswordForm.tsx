@@ -2,12 +2,14 @@
 
 import { useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
+import { unstable_rethrow } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import TextField from "@mui/material/TextField";
+import { NETWORK_ERROR } from "@/lib/call-action";
 import { changePasswordSchema, type ChangePasswordInput } from "@/server/account/schemas";
 import { changePasswordAction } from "./actions";
 
@@ -35,7 +37,10 @@ export default function ChangePasswordForm({ minLength }: { minLength: number })
   const onSubmit = handleSubmit((values) => {
     setError(null);
     startTransition(async () => {
-      const result = await changePasswordAction(values);
+      const result = await changePasswordAction(values).catch((e) => {
+        unstable_rethrow(e); // changed: the redirect
+        return { error: NETWORK_ERROR, fieldErrors: undefined };
+      });
       if (!result) return; // redirected
       setError(result.error);
       for (const [field, message] of Object.entries(result.fieldErrors ?? {})) {
@@ -46,7 +51,7 @@ export default function ChangePasswordForm({ minLength }: { minLength: number })
   });
 
   return (
-    <Box component="form" noValidate onSubmit={onSubmit} sx={{ display: "grid", gap: 2.25 }}>
+    <Box component="form" method="post" noValidate onSubmit={onSubmit} sx={{ display: "grid", gap: 2.25 }}>
       {error ? <Alert severity="error">{error}</Alert> : null}
       {FIELDS.map((f, i) => (
         <TextField

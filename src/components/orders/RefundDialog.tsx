@@ -22,18 +22,8 @@ import { usePrintTask, type Printing } from "@/components/pos/use-printing";
 import { formatBDT } from "@/lib/money";
 import type { OrderDetail } from "@/server/orders/queries";
 import type { RefundMethod } from "@/server/orders/refund-math";
-import { brand } from "@/theme/theme";
-import {
-  buildRefundInput,
-  initialRefundForm,
-  isEverything,
-  refundEverything,
-  refundFormErrors,
-  refundMethodOptions,
-  refundPreview,
-  setQuantity,
-  type RefundFormState,
-} from "./refund-form";
+import { ui } from "@/theme/tokens";
+import { buildRefundInput, initialRefundForm, isEverything, refundEverything, refundFormErrors, refundMethodOptions, refundPreview, setQuantity, type RefundFormState } from "./refund-form";
 
 const SERVER_UNREACHABLE = "Couldn't reach the server. Please try again.";
 
@@ -73,7 +63,6 @@ export default function RefundDialog({ order, open, printing, onClose, onRefunde
         onClose={busy ? undefined : onClose}
         maxWidth="sm"
         fullWidth
-        slotProps={{ paper: { sx: { borderRadius: "20px" } } }}
       >
         {order ? (
           <RefundForm
@@ -94,7 +83,7 @@ export default function RefundDialog({ order, open, printing, onClose, onRefunde
           />
         ) : null}
       </Dialog>
-      <PrintFailedDialog task={slip} what="The refund slip" note="The refund is saved — nothing about it changes if the slip doesn't print." />
+      <PrintFailedDialog task={slip} what="The refund slip" note="The refund is saved. Nothing about it changes if the slip doesn't print." />
     </>
   );
 }
@@ -160,7 +149,7 @@ function RefundForm({
 
   return (
     <>
-      <DialogTitle sx={{ fontFamily: "var(--font-display), Georgia, serif", fontSize: 24, pb: 0.5 }}>Refund {order.invoiceNo}</DialogTitle>
+      <DialogTitle>Refund {order.invoiceNo}</DialogTitle>
       <DialogContent>
         <Typography variant="body2" sx={{ color: "text.secondary", mb: 2 }}>
           Total {formatBDT(order.total)}
@@ -169,7 +158,7 @@ function RefundForm({
         </Typography>
 
         <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 1 }}>
-          <Typography variant="overline" sx={{ color: "text.secondary", fontWeight: 800, letterSpacing: "0.1em" }}>
+          <Typography component="h3" sx={{ fontSize: 14.5, fontWeight: 700 }}>
             Items to refund
           </Typography>
           <Button size="small" onClick={() => update(refundEverything(order, form))} disabled={busy || everything}>
@@ -210,7 +199,7 @@ function RefundForm({
                   <Typography
                     aria-label={`Refund quantity for ${label}`}
                     aria-live="polite"
-                    sx={{ minWidth: 28, textAlign: "center", fontWeight: 800, fontSize: 18, fontVariantNumeric: "tabular-nums" }}
+                    sx={{ minWidth: 28, textAlign: "center", fontWeight: 700, fontSize: 18, fontVariantNumeric: "tabular-nums" }}
                   >
                     {q}
                   </Typography>
@@ -223,7 +212,7 @@ function RefundForm({
                     <Plus size={18} />
                   </IconButton>
                 </Box>
-                <Typography sx={{ minWidth: 84, textAlign: "right", fontWeight: 700, fontVariantNumeric: "tabular-nums", color: amount ? brand.redDark : "text.disabled" }}>
+                <Typography sx={{ minWidth: 84, textAlign: "right", fontWeight: 700, fontVariantNumeric: "tabular-nums", color: amount ? ui.bad : "text.disabled" }}>
                   {amount ? formatBDT(amount) : "—"}
                 </Typography>
               </Box>
@@ -265,17 +254,17 @@ function RefundForm({
         </Box>
         <Box
           aria-live="polite"
-          sx={{ mt: 2, p: 2, borderRadius: "14px", bgcolor: preview ? "#FBEDEA" : brand.cream, display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 2 }}
+          sx={{ mt: 2, p: 2, borderRadius: "14px", bgcolor: preview ? ui.badSoft : ui.sunken, display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 2 }}
         >
           <Box>
-            <Typography sx={{ fontWeight: 800 }}>Refund total</Typography>
+            <Typography sx={{ fontWeight: 700 }}>Refund total</Typography>
             {preview?.isFinal ? (
               <Typography variant="caption" sx={{ color: "text.secondary" }}>
                 Refunds everything left on this order.
               </Typography>
             ) : null}
           </Box>
-          <Typography sx={{ fontWeight: 800, fontSize: 24, color: brand.redDark, fontVariantNumeric: "tabular-nums" }}>
+          <Typography sx={{ fontWeight: 700, fontSize: 24, color: ui.bad, fontVariantNumeric: "tabular-nums" }}>
             {formatBDT(preview?.total ?? "0")}
           </Typography>
         </Box>
@@ -295,8 +284,8 @@ function RefundForm({
           </Alert>
         ) : null}
       </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
-        <Button onClick={onClose} disabled={busy} sx={{ minHeight: 44 }}>
+      <DialogActions>
+        <Button onClick={onClose} disabled={busy}>
           Keep order
         </Button>
         <Button
@@ -305,7 +294,6 @@ function RefundForm({
           disabled={busy}
           onClick={() => void submit()}
           startIcon={busy ? <CircularProgress size={16} sx={{ color: "inherit" }} /> : <Undo2 size={16} />}
-          sx={{ minHeight: 44 }}
         >
           {busy ? "Refunding…" : preview ? `Refund ${formatBDT(preview.total)}` : "Refund"}
         </Button>

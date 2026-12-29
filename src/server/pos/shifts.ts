@@ -1,42 +1,71 @@
 import Decimal from "decimal.js";
 import type { AuthUser } from "@/lib/auth/login";
+import { Prisma } from "@/generated/prisma/client";
 import { assertPermission } from "@/lib/rbac/check";
 import { DomainError } from "@/server/errors";
 import { registerBusyMessage } from "@/server/register/schemas";
 import { inTx, money, type Db } from "./db";
 import { openShiftInput, REGISTER_NOT_FOUND, type OpenShiftInput } from "./schemas";
 
-export type RegisterOption = { id: number; name: string };
-export type OpenShift = { id: number; registerId: number; registerName: string; openedAt: Date; openingBalance: string };
+/** `openBy`: who has the till open right now, or null when it is free. */
+export type RegisterOption = { id: number; name: string; openBy: string | null };
+export type OpenShift = {
+  id: number;
+  registerId: number;
+  registerName: string;
+  openedAt: Date;
+  openingBalance: string;
+};
 
 /** Active registers of a branch, by name. */
 export async function listRegisters(db: Db, branchId: number): Promise<RegisterOption[]> {
-  return db.cashRegister.findMany({
+  const rows = await db.cashRegister.findMany({
     where: { branchId, isActive: true },
     orderBy: { name: "asc" },
-    select: { id: true, name: true },
+    select: { id: true, name: true, sessions: { where: { status: "OPEN" }, take: 1, select: { user: { select: { name: true } } } } },
   });
+  return rows.map((r) => ({ id: r.id, name: r.name, openBy: r.sessions[0]?.user.name ?? null }));
 }
 
 type LockedSessionRow = { id: number; registerId: number; openedAt: Date; openingBalance: { toString(): string } };
 
+export type DrawerUser = Pick<AuthUser, "id" | "branchId" | "permissions">;
+
+type DrawerOptions = {
+  /** FOR UPDATE instead of a shared lock: the caller will change the session or its transactions. */
+  exclusive?: boolean;
+  /** Session to use, when still open, for someone without a drawer of their own (a refund goes back to the till that took the money). */
+  prefer?: number | null;
+};
+
 /**
- * The branch's OPEN register session (the drawer's current "day"), if any — the most
- * recent one should several exist. There is one drawer: a sale, a refund by the manager,
- * an expense or a purchase all book to it, whoever opened the day.
+ * The open day whose drawer this user's cash belongs to, or null.
  *
- * Always a locking read (shared lock; it also sees the latest committed
- * state). Inside a transaction, a cash sale/refund/expense/purchase that books
- * to the session holds the lock until commit, so `closeShift` (exclusive lock)
- * either waits for it — and counts it — or has already closed the shift, and
- * then this returns null ("Open your shift first") instead of booking cash to
- * a closed shift. Outside a transaction the lock is released at once.
+ * 1. Their own open day.
+ * 2. A shop with one till shares it: whoever sells, refunds or pays an expense uses that drawer.
+ * 3. A shop with several tills: someone who sells must start their own day (null), so their cash
+ *    never lands in a colleague's drawer. Managers, who have no till, use `prefer` or the last one opened.
+ *
+ * Always a locking read (it also sees the latest committed state). Inside a transaction, a cash
+ * movement holds the lock until commit, so `closeShift` (exclusive lock) either waits for it and
+ * counts it, or has already closed the day, and then this returns null instead of booking cash to a
+ * closed day. Outside a transaction the lock is released at once.
  */
-export async function getOpenShift(db: Db, user: { id: number; branchId: number }): Promise<OpenShift | null> {
-  const [row] = await db.$queryRaw<LockedSessionRow[]>`
-    SELECT id, registerId, openedAt, openingBalance FROM \`CashRegisterSession\`
-    WHERE branchId = ${user.branchId} AND status = 'OPEN'
-    ORDER BY openedAt DESC, id DESC LIMIT 1 LOCK IN SHARE MODE`;
+export async function getOpenShift(db: Db, user: DrawerUser, { exclusive = false, prefer = null }: DrawerOptions = {}): Promise<OpenShift | null> {
+  const lock = exclusive ? Prisma.sql`FOR UPDATE` : Prisma.sql`LOCK IN SHARE MODE`;
+  const read = async (where: Prisma.Sql) => {
+    const [row] = await db.$queryRaw<LockedSessionRow[]>`
+      SELECT id, registerId, openedAt, openingBalance FROM \`CashRegisterSession\`
+      WHERE ${where} AND branchId = ${user.branchId} AND status = 'OPEN'
+      ORDER BY (id = ${prefer ?? 0}) DESC, openedAt DESC, id DESC LIMIT 1 ${lock}`;
+    return row;
+  };
+  let row = await read(Prisma.sql`userId = ${user.id}`);
+  if (!row) {
+    const sells = user.permissions.includes("pos.sell");
+    if (sells && (await db.cashRegister.count({ where: { branchId: user.branchId, isActive: true } })) > 1) return null;
+    row = await read(Prisma.sql`TRUE`);
+  }
   if (!row) return null;
   const register = await db.cashRegister.findUniqueOrThrow({ where: { id: Number(row.registerId) }, select: { name: true } });
   return {

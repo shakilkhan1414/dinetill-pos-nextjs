@@ -1,6 +1,5 @@
 "use client";
 
-import DateField from "@/components/ui/DateField";
 import { useState, useTransition } from "react";
 import { Controller, useForm, useWatch, type Control, type UseFormRegister, type UseFormRegisterReturn } from "react-hook-form";
 import Alert from "@mui/material/Alert";
@@ -20,11 +19,12 @@ import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { Eye, EyeOff } from "lucide-react";
-import type { ActionResult } from "@/server/action";
+import DateField from "@/components/ui/DateField";
 import type { EmployeeRow } from "@/server/employees/employees";
 import { validatePassword } from "@/server/employees/passwords";
 import { NON_ADMIN_DISCOUNT_CAP, accountInput, roleLabel, employeeInput, employeeUpdateInput } from "@/server/employees/schemas";
 import type { RoleOption } from "@/server/employees/users";
+import { callAction } from "@/lib/call-action";
 import { createAccountAction, createEmployeeAction, updateEmployeeAction } from "./actions";
 
 type AccountFields = { username: string; password: string; roleId: string };
@@ -44,8 +44,6 @@ type FormValues = {
 function accountPayload(a: AccountFields) {
   return { ...a, roleId: Number(a.roleId) };
 }
-
-const NETWORK_ERROR = "Could not reach the server. Please try again.";
 
 function PasswordField({
   label,
@@ -178,12 +176,7 @@ export default function EmployeeForm({
       return;
     }
     startTransition(async () => {
-      let result: ActionResult<EmployeeRow>;
-      try {
-        result = editing ? await updateEmployeeAction({ ...payload, id: editing.id }) : await createEmployeeAction(payload);
-      } catch {
-        result = { ok: false, error: NETWORK_ERROR };
-      }
+      const result = await callAction(() => (editing ? updateEmployeeAction({ ...payload, id: editing.id }) : createEmployeeAction(payload)));
       if (result.ok) return onSaved(result.data, !editing);
       if (!applyErrors(result.fieldErrors ?? {}, setError as never, [...EMPLOYEE_FIELDS, ...ACCOUNT_FIELDS])) setFormError(result.error);
     });
@@ -192,7 +185,7 @@ export default function EmployeeForm({
   return (
     <Dialog open onClose={pending ? undefined : onClose} maxWidth="sm" fullWidth aria-labelledby="employee-dialog-title">
       <Box component="form" noValidate onSubmit={submit} autoComplete="off">
-        <DialogTitle id="employee-dialog-title" sx={{ fontWeight: 700 }}>
+        <DialogTitle id="employee-dialog-title">
           {editing ? "Edit employee" : "Add employee"}
         </DialogTitle>
         <DialogContent sx={{ display: "grid", gap: 2.25, pt: "8px !important" }}>
@@ -282,7 +275,7 @@ export default function EmployeeForm({
             </>
           )}
         </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2.5 }}>
+        <DialogActions>
           <Button onClick={onClose} disabled={pending} color="inherit">
             Cancel
           </Button>
@@ -386,12 +379,7 @@ export function AddLoginDialog({
       return;
     }
     startTransition(async () => {
-      let result: ActionResult<EmployeeRow>;
-      try {
-        result = await createAccountAction({ ...payload, id: employee.id });
-      } catch {
-        result = { ok: false, error: NETWORK_ERROR };
-      }
+      const result = await callAction(() => createAccountAction({ ...payload, id: employee.id }));
       if (result.ok) return onSaved(result.data);
       const mapped = Object.fromEntries(Object.entries(result.fieldErrors ?? {}).map(([k, m]) => [`account.${k}`, m]));
       if (!applyErrors(mapped, setError as never, ACCOUNT_FIELDS)) setFormError(result.error);
@@ -401,7 +389,7 @@ export function AddLoginDialog({
   return (
     <Dialog open onClose={pending ? undefined : onClose} maxWidth="sm" fullWidth aria-labelledby="add-login-title">
       <Box component="form" noValidate onSubmit={submit} autoComplete="off">
-        <DialogTitle id="add-login-title" sx={{ fontWeight: 700 }}>
+        <DialogTitle id="add-login-title">
           Add login for {employee.name}
         </DialogTitle>
         <DialogContent sx={{ display: "grid", gap: 2, pt: "8px !important" }}>
@@ -415,7 +403,7 @@ export function AddLoginDialog({
             passwordMinLength={passwordMinLength}
           />
         </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2.5 }}>
+        <DialogActions>
           <Button onClick={onClose} disabled={pending} color="inherit">
             Cancel
           </Button>

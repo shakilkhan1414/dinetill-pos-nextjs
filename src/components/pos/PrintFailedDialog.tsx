@@ -25,16 +25,10 @@ export default function PrintFailedDialog({
   note?: string;
 }) {
   return (
-    <Dialog
-      open={task.failedOpen}
-      onClose={task.dismiss}
-      maxWidth="xs"
-      fullWidth
-      slotProps={{ paper: { sx: { borderRadius: "20px" } } }}
-    >
-      <DialogTitle sx={{ fontFamily: "var(--font-display), Georgia, serif", fontSize: 24 }}>Print failed</DialogTitle>
+    <Dialog open={task.failedOpen} onClose={task.dismiss} maxWidth="xs" fullWidth>
+      <DialogTitle>Print failed</DialogTitle>
       <DialogContent>
-        <Typography sx={{ fontWeight: 700 }}>{what} didn&apos;t print.</Typography>
+        <Typography sx={{ fontWeight: 600 }}>{what} didn&apos;t print.</Typography>
         <Typography variant="body2" role="alert" sx={{ mt: 0.5, color: "error.main", fontWeight: 600 }}>
           {task.error ?? "Unknown error"}
         </Typography>
@@ -44,16 +38,16 @@ export default function PrintFailedDialog({
           </Typography>
         ) : null}
       </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2.5, gap: 1, flexWrap: "wrap" }}>
-        <Button onClick={task.dismiss} sx={{ minHeight: 44 }}>
+      <DialogActions sx={{ flexWrap: "wrap" }}>
+        <Button onClick={task.dismiss}>
           Close
         </Button>
         {task.printAnyway ? (
-          <Button variant="outlined" onClick={task.printAnyway} startIcon={<Printer size={18} />} sx={{ minHeight: 44 }}>
+          <Button variant="outlined" onClick={task.printAnyway} startIcon={<Printer size={18} />}>
             Print anyway
           </Button>
         ) : null}
-        <Button autoFocus variant="contained" onClick={task.retry} startIcon={<RotateCcw size={18} />} sx={{ minHeight: 44 }}>
+        <Button autoFocus variant="contained" onClick={task.retry} startIcon={<RotateCcw size={18} />}>
           Retry
         </Button>
       </DialogActions>

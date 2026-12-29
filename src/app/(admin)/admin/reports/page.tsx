@@ -1,16 +1,18 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Box from "@mui/material/Box";
-import Paper from "@mui/material/Paper";
-import Skeleton from "@mui/material/Skeleton";
 import Typography from "@mui/material/Typography";
-import Link from "next/link";
+import { BarChart3 } from "lucide-react";
 import PageHeader from "@/components/admin/PageHeader";
 import { requirePageUser } from "@/lib/rbac/page";
 import { listReports, type ReportGroup } from "@/server/reports/framework";
+import PageSkeleton from "@/components/admin/PageSkeleton";
+import EmptyState from "@/components/ui/EmptyState";
+import Panel from "@/components/ui/Panel";
+import ReportCard from "./ReportCard";
 import "@/server/reports/registry";
 
-export const metadata: Metadata = { title: "Reports · DineTill POS" };
+export const metadata: Metadata = { title: "Reports" };
 
 const GROUPS: ReportGroup[] = ["Sales", "Operations", "Finance"];
 
@@ -21,19 +23,15 @@ async function Reports() {
   const user = await requirePageUser("reports.sales", "/admin/reports");
   const reports = listReports(user);
   return (
-    <Box sx={{ maxWidth: 1100 }}>
+    <>
       <PageHeader
-        overline="Reports"
         title="Reports"
-        description="Sales, operations and finance reports for this branch, in Dhaka time. Every report exports to Excel, CSV and PDF."
+        description="Open a report, pick the dates, and download it as Excel, CSV or PDF."
       />
       {reports.length === 0 ? (
-        <Paper variant="outlined" sx={{ p: 4, textAlign: "center" }}>
-          <Typography sx={{ fontWeight: 700 }}>No reports available</Typography>
-          <Typography variant="body2" sx={{ color: "text.secondary", mt: 0.5 }}>
-            Your role has no report permissions. Ask the owner if you need access.
-          </Typography>
-        </Paper>
+        <Panel>
+          <EmptyState icon={<BarChart3 size={24} />} title="No reports available" hint="Your role has no report permissions. Ask the owner if you need access." />
+        </Panel>
       ) : null}
       {GROUPS.map((group) => {
         const items = reports.filter((r) => r.group === group);
@@ -43,48 +41,25 @@ async function Reports() {
             <Typography
               id={`reports-${group}`}
               component="h2"
-              variant="overline"
-              sx={{ display: "block", color: "text.secondary", mb: 1.25, lineHeight: 1.6 }}
+              sx={{ mb: 1.25, fontSize: 16.5, fontWeight: 700 }}
             >
               {group}
             </Typography>
-            <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", md: "repeat(3, 1fr)" } }}>
+            <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: "repeat(auto-fill, minmax(min(280px, 100%), 1fr))" }}>
               {items.map((r) => (
-                // Link wraps the card: a function `component` prop cannot cross the server → client boundary.
-                <Link
-                  key={r.slug}
-                  href={HREF_OVERRIDES[r.slug] ?? `/admin/reports/${r.slug}`}
-                  className="report-card"
-                  style={{ textDecoration: "none", color: "inherit", display: "block", borderRadius: 14 }}
-                >
-                  <Paper
-                    variant="outlined"
-                    sx={{
-                      p: 2.5,
-                      height: "100%",
-                      ".report-card:hover > &, .report-card:focus-visible > &": { borderColor: "primary.main" },
-                    }}
-                  >
-                    <Typography component="h3" sx={{ fontWeight: 700, fontSize: 17 }}>
-                      {r.title}
-                    </Typography>
-                    <Typography variant="body2" sx={{ color: "text.secondary", mt: 0.5 }}>
-                      {r.description}
-                    </Typography>
-                  </Paper>
-                </Link>
+                <ReportCard key={r.slug} href={HREF_OVERRIDES[r.slug] ?? `/admin/reports/${r.slug}`} title={r.title} description={r.description} />
               ))}
             </Box>
           </Box>
         );
       })}
-    </Box>
+    </>
   );
 }
 
 export default function ReportsPage() {
   return (
-    <Suspense fallback={<Skeleton variant="rounded" height={200} sx={{ maxWidth: 1100 }} />}>
+    <Suspense fallback={<PageSkeleton label="reports" rows={6} rowHeight={92} />}>
       <Reports />
     </Suspense>
   );

@@ -12,6 +12,7 @@ import { getReport, listReports, type ReportParams, type ReportResult } from "@/
 import "@/server/reports/finance-reports";
 import { reportToCsv } from "@/server/reports/export/csv";
 import { createFixtures } from "../fixtures/orders";
+import { canSell } from "../fixtures/actors";
 import { resetTestDb } from "../reset";
 
 /*
@@ -127,10 +128,10 @@ beforeAll(async () => {
   await txn(closedSessionId, cashier.id, "DEPOSIT", "500");
   await txn(closedSessionId, cashier.id, "WITHDRAWAL", "200");
   await closeShift(prisma, cashier, { sessionId: closedSessionId, countedBalance: "1495.00", idempotencyKey: randomUUID() }, at("2026-11-25", "21:00"));
-  openSessionId = (await openShift(prisma, manager, { registerId: counter2.id, openingBalance: "200" }, at("2026-11-25", "15:00"))).id;
+  openSessionId = (await openShift(prisma, canSell(manager), { registerId: counter2.id, openingBalance: "200" }, at("2026-11-25", "15:00"))).id;
   await txn(openSessionId, manager.id, "CASH_SALE", "80");
   // Opened outside the range: not listed.
-  await openShift(prisma, admin, { registerId: counter1.id, openingBalance: "5" }, at("2026-11-26", "09:00"));
+  await openShift(prisma, canSell(admin), { registerId: counter1.id, openingBalance: "5" }, at("2026-11-26", "09:00"));
 });
 
 afterAll(async () => {
@@ -168,6 +169,7 @@ describe("profit-loss", () => {
     const dash = await getDashboard(prisma, admin, range, NOW);
     for (const groupBy of ["day", "month"]) {
       const r = await run("profit-loss", admin, params(range, { groupBy }, { pageSize: "all" }));
+      expect(r.totals).toMatchObject({ orders: dash.kpis.orders, grossSales: dash.kpis.totalSales, expenses: dash.kpis.expenses, profit: dash.kpis.estimatedProfit });
     }
   });
 
@@ -296,10 +298,10 @@ describe("cash-register", () => {
     expect(r.totals).toMatchObject({ expected: "1785.50", sales: "465.50", difference: "-10.50" });
   });
 
-  it("totals follow the search (matching shifts only)", async () => {
+  it("totals follow the search (matching days only)", async () => {
     const r = await run("cash-register", admin, params(day("2026-11-25"), undefined, { search: "counter 1" }));
     expect(r.total).toBe(1);
-    expect(r.totals).toMatchObject({ cashier: "1 shifts", sales: "385.50", expected: "1505.50", counted: "1495.00", difference: "-10.50" });
+    expect(r.totals).toMatchObject({ cashier: "1 day", sales: "385.50", expected: "1505.50", counted: "1495.00", difference: "-10.50" });
   });
 
   it("P8-R4: a manager (register.manage) sees expected, counted and difference like the register page", async () => {

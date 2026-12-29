@@ -16,7 +16,6 @@ import {
 } from "@/server/employees/employees";
 import {
   changeRole,
-  createAccount,
   listAssignableRoles,
   resetPassword,
 } from "@/server/employees/users";
@@ -131,7 +130,7 @@ describe("createEmployee", () => {
     expect(await prisma.employee.count({ where: { name: { in: ["Shorty", "Longy"] } } })).toBe(0);
   });
 
-  it("a manager may only create CASHIER accounts", async () => {
+  it("a manager may only create floor staff accounts", async () => {
     await expectDomainError(
       createEmployee(prisma, manager, { ...base, name: "Sneaky", account: { username: uname(), password: PW, roleId: roles.MANAGER } }),
       "Only a super admin can assign this role",
@@ -148,8 +147,8 @@ describe("createEmployee", () => {
       account: { username: uname(), password: PW, roleId: roles.CASHIER },
     });
     expect(ok.account?.roleName).toBe("CASHIER");
-    expect((await listAssignableRoles(prisma, manager)).map((r) => r.name)).toEqual(["CASHIER"]);
-    expect((await listAssignableRoles(prisma, admin)).map((r) => r.name).sort()).toEqual(["CASHIER", "MANAGER", "SUPER_ADMIN"]);
+    expect((await listAssignableRoles(prisma, manager)).map((r) => r.name)).toEqual(["CASHIER", "KITCHEN"]);
+    expect((await listAssignableRoles(prisma, admin)).map((r) => r.name).sort()).toEqual(["CASHIER", "KITCHEN", "MANAGER", "SUPER_ADMIN"]);
   });
 
   it("caps maxDiscountPercent at 10 for non-super-admins; super admin may go higher", async () => {

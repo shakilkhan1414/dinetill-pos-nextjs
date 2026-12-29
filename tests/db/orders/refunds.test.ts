@@ -18,6 +18,7 @@ import { DomainError } from "@/server/errors";
 import { computeRefundAmounts, refundOrder, type RefundOrderInput } from "@/server/orders/refunds";
 import { placeOrder } from "@/server/pos/orders";
 import { payOrder } from "@/server/pos/payments";
+import { canSell } from "../fixtures/actors";
 import { createFixtures } from "../fixtures/orders";
 
 /**
@@ -41,8 +42,8 @@ let refunder: AuthUser; // MANAGER role, open shift
 let noShift: AuthUser; // MANAGER role, no shift
 let cashier: AuthUser; // seeded CASHIER (no orders.refund)
 let refunderSession: number;
-let wings5: number; // Crispy Chicken Wings 5 pcs (100, recipe)
-let coke: number; // Coke 250ml (60, no recipe)
+let wings5: number; // Crispy Chicken Wings 5 pcs (100)
+let coke: number; // Coke 250ml (60)
 
 async function makeUser(prefix: string, role: string): Promise<AuthUser> {
   const roleId = (await prisma.role.findFirstOrThrow({ where: { name: role } })).id;
@@ -115,8 +116,8 @@ const input = (orderId: number, extra: Partial<RefundOrderInput> = {}): RefundOr
 beforeAll(async () => {
   admin = (await loadAuthUser((await prisma.user.findUniqueOrThrow({ where: { username: "admin" } })).id, prisma))!;
   cashier = (await loadAuthUser((await prisma.user.findUniqueOrThrow({ where: { username: "cashier" } })).id, prisma))!;
-  refunder = await makeUser("rf2-mgr", "MANAGER");
-  noShift = await makeUser("rf2-nosh", "MANAGER");
+  refunder = canSell(await makeUser("rf2-mgr", "MANAGER"));
+  noShift = canSell(await makeUser("rf2-nosh", "MANAGER"));
   wings5 = await variantId("crispy-chicken-wings", "5 pcs");
   coke = await variantId("coke-250ml", "250ml");
   refunderSession = (await fx.openSession(refunder.id, new Date(`${DAY}T03:00:00Z`))).id;
@@ -308,7 +309,7 @@ describe("refundOrder", () => {
     // 2 steamed = 200 > 100 BKASH.
     await expectDomainError(
       refundOrder(prisma, refunder, input(o.id, { method: "BKASH", items: [{ orderItemId: o.wingsItem, quantity: 2 }] }), REFUND_AT),
-      /BKASH.*100\.00.*another method/,
+      /bKash.*100\.00.*another method/,
     );
     // 1 steamed = 100 fits BKASH exactly; then BKASH has nothing left.
     const ok = await refundOrder(
@@ -321,23 +322,25 @@ describe("refundOrder", () => {
     expect(await prisma.cashRegisterTransaction.count({ where: { refundId: ok.refund.id } })).toBe(0);
     await expectDomainError(
       refundOrder(prisma, refunder, input(o.id, { method: "BKASH", items: [{ orderItemId: o.cokeItem, quantity: 1 }] }), REFUND_AT),
-      /BKASH.*0\.00.*another method/,
+      /bKash.*0\.00.*another method/,
     );
     // A method the order was not paid with.
     await expectDomainError(
       refundOrder(prisma, refunder, input(o.id, { method: "CARD", items: [{ orderItemId: o.cokeItem, quantity: 1 }] }), REFUND_AT),
-      /not paid by CARD/,
+      /not paid by Card/,
     );
     expect(await prisma.refund.count({ where: { orderId: o.id } })).toBe(1);
   });
 
 
-  it("a CASH refund needs the refunder's open shift", async () => {
+  it("with several tills, a cash refund by someone who sells needs their own open day", async () => {
     const o = await paidOrder260();
+    const second = await prisma.cashRegister.create({ data: { branchId: noShift.branchId, name: `Second ${randomUUID().slice(0, 6)}` } });
     await expectDomainError(
       refundOrder(prisma, noShift, input(o.id, { items: [{ orderItemId: o.cokeItem, quantity: 1 }] }), REFUND_AT),
-      "Open your shift first",
+      "Start your day at the till first",
     );
+    await prisma.cashRegister.delete({ where: { id: second.id } });
     expect(await prisma.refund.count({ where: { orderId: o.id } })).toBe(0);
   });
 
@@ -390,8 +393,8 @@ describe("refundOrder", () => {
     );
     expect(toActionError(methodErr)).toEqual({
       ok: false,
-      error: "This order was not paid by CARD — choose another method",
-      fieldErrors: { method: "This order was not paid by CARD — choose another method" },
+      error: "This order was not paid by Card. Choose another method.",
+      fieldErrors: { method: "This order was not paid by Card. Choose another method." },
     });
     expect(await prisma.refund.count({ where: { orderId: o.id } })).toBe(0);
   });
@@ -426,7 +429,7 @@ describe("refundOrder", () => {
     // CASH has 0.01 left: 33.34 is far beyond the allowance.
     await expectDomainError(
       refundOrder(prisma, refunder, input(f.id, { items: [{ orderItemId: c, quantity: 1 }] }), REFUND_AT),
-      /CASH can refund at most ৳0\.01/,
+      /Cash can refund at most ৳0\.01/,
     );
     // BKASH has 33.33 left: the final 33.34 is 0.01 over — allowed, recorded in the audit.
     const last = await refundOrder(
@@ -448,7 +451,7 @@ describe("refundOrder", () => {
     ]);
     await expectDomainError(
       refundOrder(prisma, refunder, input(f.id, { method: "BKASH", items: [{ orderItemId: f.items[0].id, quantity: 1 }] }), REFUND_AT),
-      /BKASH can refund at most ৳33\.32/,
+      /bKash can refund at most ৳33\.32/,
     );
   });
 

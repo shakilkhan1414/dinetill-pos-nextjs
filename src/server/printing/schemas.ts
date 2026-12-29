@@ -3,15 +3,14 @@ import { resolveFields } from "@/lib/receipt";
 
 /** Zod inputs for printer admin, print settings and print jobs (shared by forms and server actions). */
 
-export const NO_PRINTER = "No printer set up — add one in Settings → Printers";
+export const NO_PRINTER = "No printer set up. Add one under Printers.";
 export const PRINTER_NOT_FOUND = "Printer not found";
 export const PRINTER_NAME_TAKEN = "A printer with this name already exists";
 export const PRINT_JOB_NOT_FOUND = "Print job not found";
-export const KITCHEN_TICKETS_OFF = "Kitchen tickets are turned off in Settings";
-export const RECEIPT_NEEDS_PAID = "This order is not paid yet — print the bill instead";
-export const BILL_NEEDS_UNPAID = "This order is already paid — print the receipt instead";
+export const RECEIPT_NEEDS_PAID = "This order is not paid yet. Print the bill instead";
+export const BILL_NEEDS_UNPAID = "This order is already paid. Print the receipt instead";
 export const ORDER_CANCELLED = "This order was cancelled";
-export const RECEIPT_REFUNDED = "This sale was refunded — use Reprint";
+export const RECEIPT_REFUNDED = "This sale was refunded. Use Reprint.";
 export const REFUND_NOT_FOUND = "Refund not found";
 
 const int = (label: string, min: number, max: number) =>

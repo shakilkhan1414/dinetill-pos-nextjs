@@ -4,9 +4,9 @@ import { redirect } from "next/navigation";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Paper from "@mui/material/Paper";
 import Skeleton from "@mui/material/Skeleton";
 import Typography from "@mui/material/Typography";
+import CenteredCard from "@/components/ui/CenteredCard";
 import { signOutAction } from "@/lib/auth/actions";
 import { prisma } from "@/lib/db";
 import { canChangeOwnPassword } from "@/lib/rbac/check";
@@ -16,7 +16,7 @@ import { passwordMinLength } from "@/server/employees/employees";
 import { effectiveMinLength } from "@/server/employees/passwords";
 import ChangePasswordForm from "./ChangePasswordForm";
 
-export const metadata: Metadata = { title: "Change password · DineTill POS" };
+export const metadata: Metadata = { title: "Change password" };
 
 /**
  * Open to any signed-in user (no permission): accounts with a temporary
@@ -30,7 +30,7 @@ async function ChangePasswordCard() {
   const home = postLoginRedirect({ ...user, mustChangePassword: false });
   return (
     <>
-      <Typography variant="h4" component="h1" sx={{ fontSize: 28, mb: 0.75 }}>
+      <Typography component="h1" sx={{ fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em", mb: 0.75 }}>
         Change password
       </Typography>
       <Typography sx={{ color: "text.secondary", mb: 3 }}>
@@ -57,12 +57,10 @@ async function ChangePasswordCard() {
 
 export default function ChangePasswordPage() {
   return (
-    <Box component="main" sx={{ minHeight: "100dvh", display: "grid", placeItems: "center", px: 2, py: 6, bgcolor: "background.default" }}>
-      <Paper variant="outlined" sx={{ width: "100%", maxWidth: 440, p: { xs: 3, sm: 4.5 }, borderRadius: "14px" }}>
-        <Suspense fallback={<Skeleton variant="rounded" height={360} />}>
-          <ChangePasswordCard />
-        </Suspense>
-      </Paper>
-    </Box>
+    <CenteredCard>
+      <Suspense fallback={<Skeleton variant="rounded" height={360} />}>
+        <ChangePasswordCard />
+      </Suspense>
+    </CenteredCard>
   );
 }

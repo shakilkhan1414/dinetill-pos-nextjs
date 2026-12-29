@@ -20,7 +20,6 @@ import {
   EXPENSE_CATEGORY_INVALID,
   EXPENSE_DATE_FUTURE,
   EXPENSE_LOCKED_CLOSED,
-  EXPENSE_LOCKED_OTHER,
   EXPENSE_NOT_FOUND,
   EXPENSE_SHIFT_CLOSED,
   type CreateExpenseInput,
@@ -28,8 +27,8 @@ import {
 import { OPEN_SHIFT_FIRST } from "@/server/pos/schemas";
 import { recordCashMovement } from "@/server/register/transactions";
 import { openShift } from "@/server/pos/shifts";
+import { canSell } from "../fixtures/actors";
 import { resetTestDb } from "../reset";
-
 /** Fixed "now" in Dhaka 2032-03-15 so dates and dashboard ranges are isolated. */
 const NOW = new Date("2032-03-15T06:00:00Z");
 const DAY = "2032-03-15";
@@ -78,8 +77,8 @@ const cashTxns = (expenseId: number) => prisma.cashRegisterTransaction.findMany(
 
 beforeAll(async () => {
   await resetTestDb();
-  admin = await user("admin");
-  manager = await user("manager");
+  admin = canSell(await user("admin"));
+  manager = canSell(await user("manager"));
   cashier = await user("cashier");
   branchId = admin.branchId;
   registerId = (await prisma.cashRegister.findFirstOrThrow({ where: { branchId } })).id;
@@ -94,7 +93,7 @@ afterAll(async () => {
 });
 
 describe("createExpense", () => {
-  it("records an expense on the Dhaka date with an audit entry", async () => {
+  it("records an expense on the Dhaka date", async () => {
     const e = await createExpense(prisma, admin, expense({ amount: "250.5", note: "  March rent part  " }), NOW);
     expect(e).toMatchObject({
       categoryId: rent,
@@ -124,9 +123,7 @@ describe("createExpense", () => {
     expect(e.locked).toBe(false);
   });
 
-  it("RF2: paid from the register with no open shift → 'Open your shift first', nothing written", async () => {
-    // Another user's open shift does not count.
-    await openShift(prisma, manager, { registerId, openingBalance: "0" });
+  it("RF2: paid from the register with no open day is refused, nothing written", async () => {
     const before = await prisma.expense.count();
     await expectDomainError(createExpense(prisma, admin, expense({ paidFromRegister: true }), NOW), OPEN_SHIFT_FIRST);
     expect(await prisma.expense.count()).toBe(before);
@@ -188,7 +185,7 @@ describe("lock order (register session before User)", () => {
 });
 
 describe("updateExpense", () => {
-  it("edits fields of an unbooked expense, audited before/after", async () => {
+  it("edits fields of an unbooked expense", async () => {
     const e = await createExpense(prisma, admin, expense(), NOW);
     const u = await updateExpense(
       prisma,
@@ -221,7 +218,7 @@ describe("updateExpense", () => {
     expect(await cashTxns(e.id)).toHaveLength(1);
   });
 
-  it("ticking 'paid from register' without an open shift → 'Open your shift first'", async () => {
+  it("ticking 'paid from register' without an open day is refused", async () => {
     const e = await createExpense(prisma, admin, expense(), NOW);
     await expectDomainError(
       updateExpense(prisma, admin, { id: e.id, categoryId: rent, amount: "1500", date: DAY, paymentMethod: "CASH", paidFromRegister: true }, NOW),
@@ -250,17 +247,15 @@ describe("updateExpense", () => {
     expect(u.register).toMatchObject({ status: "CLOSED", mine: false });
   });
 
-  it("booked to another cashier's open shift → amount and delete refused; note still editable", async () => {
-    await openShift(prisma, manager, { registerId, openingBalance: "0" });
-    const e = await createExpense(prisma, manager, expense({ amount: "60.00", paidFromRegister: true }), NOW);
-    await expectDomainError(
-      updateExpense(prisma, admin, { id: e.id, categoryId: rent, amount: "65.00", date: DAY, paymentMethod: "CASH", paidFromRegister: true }, NOW),
-      EXPENSE_LOCKED_OTHER,
-    );
-    await expectDomainError(deleteExpense(prisma, admin, e.id, NOW), EXPENSE_LOCKED_OTHER);
-    expect(await cashTxns(e.id)).toHaveLength(1);
-    const u = await updateExpense(prisma, admin, { id: e.id, categoryId: gas, amount: "60.00", date: DAY, paymentMethod: "CASH", paidFromRegister: true, note: "ok" }, NOW);
-    expect(u).toMatchObject({ categoryId: gas, note: "ok", locked: true });
+  it("one till is shared: an expense booked by a colleague on the open day can be corrected and deleted", async () => {
+    const shift = await openShift(prisma, manager, { registerId, openingBalance: "0" });
+    const e = await createExpense(prisma, admin, expense({ amount: "60.00", paidFromRegister: true }), NOW);
+    expect((await cashTxns(e.id))[0].sessionId).toBe(shift.id);
+    const u = await updateExpense(prisma, manager, { id: e.id, categoryId: rent, amount: "65.00", date: DAY, paymentMethod: "CASH", paidFromRegister: true }, NOW);
+    expect(u).toMatchObject({ amount: "65.00", locked: false });
+    expect((await cashTxns(e.id))[0].amount.toFixed(2)).toBe("65.00");
+    await deleteExpense(prisma, admin, e.id, NOW);
+    expect(await cashTxns(e.id)).toHaveLength(0);
   });
 
   it("a key from another branch → not found (never another branch's expense)", async () => {
@@ -316,7 +311,7 @@ describe("deleteExpense", () => {
     expect(await cashTxns(e.id)).toHaveLength(0);
   });
 
-  it("booked to a closed shift → 'Shift already closed — record a deposit instead'", async () => {
+  it("booked to a closed shift → 'That day is already closed. Record a deposit instead.'", async () => {
     await openShift(prisma, admin, { registerId, openingBalance: "0" });
     const e = await createExpense(prisma, admin, expense({ amount: "45.00", paidFromRegister: true }), NOW);
     await closeAllShifts();

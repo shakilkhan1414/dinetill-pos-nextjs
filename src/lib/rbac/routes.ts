@@ -10,6 +10,7 @@ import type { PermissionKey } from "./permissions";
 export const ROUTE_PERMISSIONS: Array<{ prefix: string; permission: PermissionKey }> = [
   { prefix: "/admin", permission: "dashboard.view" },
   { prefix: "/pos", permission: "pos.sell" },
+  { prefix: "/kitchen", permission: "kitchen.view" },
   { prefix: "/admin/settings", permission: "settings.manage" },
   { prefix: "/admin/printers", permission: "printers.manage" },
   { prefix: "/admin/employees", permission: "employees.manage" },
@@ -36,11 +37,13 @@ type RouteUser = { permissions: readonly PermissionKey[]; mustChangePassword?: b
 
 /**
  * Where to send a user after login: accounts that must change their password
- * → /change-password, dashboard viewers → /admin, everyone else → /pos.
+ * → /change-password, dashboard viewers → /admin, kitchen-only staff → /kitchen,
+ * everyone else → /pos.
  */
-export function postLoginRedirect(user: RouteUser): "/admin" | "/pos" | typeof CHANGE_PASSWORD_PATH {
+export function postLoginRedirect(user: RouteUser): "/admin" | "/pos" | "/kitchen" | typeof CHANGE_PASSWORD_PATH {
   if (user.mustChangePassword) return CHANGE_PASSWORD_PATH;
-  return user.permissions.includes("dashboard.view") ? "/admin" : "/pos";
+  if (user.permissions.includes("dashboard.view")) return "/admin";
+  return user.permissions.includes("kitchen.view") && !user.permissions.includes("pos.sell") ? "/kitchen" : "/pos";
 }
 
 /**

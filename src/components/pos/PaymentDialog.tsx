@@ -11,24 +11,22 @@ import Dialog from "@mui/material/Dialog";
 import IconButton from "@mui/material/IconButton";
 import InputAdornment from "@mui/material/InputAdornment";
 import TextField from "@mui/material/TextField";
-import ToggleButton from "@mui/material/ToggleButton";
-import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
-import { motion } from "framer-motion";
-import { BadgePercent, CheckCircle2, Plus, Printer, ShoppingBag, X } from "lucide-react";
+import useMediaQuery from "@mui/material/useMediaQuery";
+import { BadgePercent, Banknote, Check, CheckCircle2, CreditCard, Delete, Plus, Printer, Smartphone, X } from "lucide-react";
 import { payOrderAction } from "@/app/(pos)/pos/actions";
 import type { OrderView } from "@/server/pos/orders";
 import type { PayOrderResult } from "@/server/pos/payments";
-import { computeTotals, discountPercent, PricingError, type OrderDiscount, type PaymentMethod, type PricingLine, type Totals } from "@/server/pos/pricing";
-import { brand } from "@/theme/theme";
+import { computeTotals, discountPercent, PricingError, type OrderDiscount, type PaymentMethod, type PricingLine, type PricingOrderType, type PricingSettings, type Totals } from "@/server/pos/pricing";
+import { tabular, ui } from "@/theme/tokens";
 import { taka } from "./cart-store";
 import DiscountDialog, { type DiscountChoice } from "./DiscountDialog";
-import { orderTitle } from "./OpenOrders";
-import { buildPayInput, discountChanged, METHODS, methodLabel, paymentPreview, quickCashOptions, type TenderRow } from "./payment-form";
-import type { PosSettings } from "./PosApp";
+import { orderTitle } from "./order-ui";
+import { buildPayInput, keypadPress, METHODS, methodLabel, paymentPreview, quickCashOptions, type KeypadKey, type TenderRow } from "./payment-form";
 import PrintFailedDialog from "./PrintFailedDialog";
 import { buildReceiptLines } from "./receipt-lines";
 import ReceiptPreview from "./ReceiptPreview";
+import type { PosSettings } from "./use-till";
 import { claimAutoPrint, manualReceiptJob, nextReceiptKind, shouldAutoPrint, usePrintTask, type Printing, type PrintTask } from "./use-printing";
 
 type Props = {
@@ -57,63 +55,102 @@ type Props = {
 };
 
 const NETWORK_ERROR =
-  "Couldn't reach the server, so we can't tell if the payment went through. Tap Confirm again (or reopen payment): if it did go through you'll see the receipt — it is never charged twice.";
+  "Couldn't reach the server, so we can't tell if the payment went through. Tap Confirm again (or reopen payment): if it did go through you'll see the receipt. It is never charged twice.";
 const MAX_ROWS = 5;
 
-const display = "var(--font-display), Georgia, serif";
-
 function Stat({ label, value, tone }: { label: string; value: string; tone?: "due" | "change" }) {
-  const color = tone === "due" ? brand.red : tone === "change" ? "#1F7A4D" : brand.charcoal;
   return (
-    <Box sx={{ flex: 1, px: 1.5, py: 1, borderRadius: "12px", bgcolor: "#fff", border: `1px solid ${brand.line}` }}>
-      <Typography variant="overline" sx={{ color: "text.secondary", lineHeight: 1.6, fontSize: 11 }}>
-        {label}
-      </Typography>
-      <Typography sx={{ fontWeight: 800, fontSize: 22, color, fontVariantNumeric: "tabular-nums", lineHeight: 1.15 }}>
-        {value}
-      </Typography>
+    <Box sx={{ flex: 1, minWidth: 0 }}>
+      <Typography sx={{ fontSize: 13, color: ui.muted }}>{label}</Typography>
+      <Typography sx={{ fontWeight: 750, fontSize: { xs: 18, sm: 20 }, letterSpacing: "-0.02em", color: tone === "due" ? ui.accentInk : tone === "change" ? ui.good : ui.text, ...tabular }}>{value}</Typography>
     </Box>
   );
 }
 
-function MethodTabs({ value, onChange, size }: { value: PaymentMethod; onChange: (m: PaymentMethod) => void; size: "lg" | "sm" }) {
+function MethodIcon({ method }: { method: PaymentMethod }) {
+  if (method === "CASH") return <Banknote size={20} aria-hidden />;
+  if (method === "CARD") return <CreditCard size={20} aria-hidden />;
+  return <Smartphone size={20} aria-hidden />;
+}
+
+function Methods({ value, onChange, disabled, label }: { value: PaymentMethod; onChange: (m: PaymentMethod) => void; disabled: boolean; label: string }) {
   return (
-    <ToggleButtonGroup
-      exclusive
-      fullWidth
-      value={value}
-      onChange={(_, v: PaymentMethod | null) => v && onChange(v)}
-      aria-label="Payment method"
-      sx={{
-        "& .MuiToggleButton-root": {
-          minHeight: size === "lg" ? 52 : 44,
-          fontWeight: 800,
-          fontSize: size === "lg" ? 15.5 : 13.5,
-          textTransform: "none",
-          px: 0.5,
-        },
-        "& .Mui-selected": { bgcolor: `${brand.charcoal} !important`, color: `${brand.cream} !important` },
-      }}
-    >
-      {METHODS.map((m) => (
-        <ToggleButton key={m.id} value={m.id}>
-          {m.label}
-        </ToggleButton>
+    <Box role="group" aria-label={label} sx={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 0.75 }}>
+      {METHODS.map((m) => {
+        const on = m.id === value;
+        return (
+          <ButtonBase
+            key={m.id}
+            type="button"
+            aria-pressed={on}
+            disabled={disabled}
+            onClick={() => onChange(m.id)}
+            sx={{
+              flexDirection: "column",
+              gap: 0.25,
+              minHeight: 58,
+              borderRadius: "12px",
+              fontSize: { xs: 12.5, sm: 13.5 },
+              fontWeight: on ? 700 : 600,
+              color: on ? ui.primaryStrong : ui.muted,
+              border: `1px solid ${on ? ui.primary : ui.line}`,
+              boxShadow: on ? `inset 0 0 0 1px ${ui.primary}` : "none",
+              bgcolor: on ? ui.primarySoft : ui.surface,
+              "&:hover": { borderColor: ui.primary },
+              "&:focus-visible": { outline: `2px solid ${ui.primary}`, outlineOffset: 2 },
+            }}
+          >
+            <MethodIcon method={m.id} />
+            {m.label}
+          </ButtonBase>
+        );
+      })}
+    </Box>
+  );
+}
+
+const KEYS: KeypadKey[] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "back"];
+
+/** Number pad for touch tills; the same amounts can be typed on a keyboard. */
+function Keypad({ onKey, disabled }: { onKey: (k: KeypadKey) => void; disabled: boolean }) {
+  return (
+    <Box role="group" aria-label="Number pad" sx={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 1 }}>
+      {KEYS.map((k) => (
+        <ButtonBase
+          key={k}
+          type="button"
+          disabled={disabled}
+          aria-label={k === "back" ? "Delete last digit" : k === "." ? "Decimal point" : undefined}
+          onClick={() => onKey(k)}
+          sx={{
+            minHeight: 56,
+            borderRadius: "12px",
+            fontSize: 22,
+            fontWeight: 600,
+            bgcolor: ui.sunken,
+            "&:hover": { bgcolor: ui.hover },
+            "&:active": { bgcolor: ui.primarySoft },
+            "&:focus-visible": { outline: `2px solid ${ui.primary}`, outlineOffset: 2 },
+            ...tabular,
+          }}
+        >
+          {k === "back" ? <Delete size={22} aria-hidden /> : k}
+        </ButtonBase>
       ))}
-    </ToggleButtonGroup>
+    </Box>
   );
 }
 
 function discountText(d: OrderDiscount): string {
-  if (d.type === "NONE") return "No discount";
+  if (d.type === "NONE") return "Add discount";
   const v = new Decimal(d.value).toString();
   return d.type === "PERCENT" ? `${v}% off` : `${taka(new Decimal(d.value).toFixed(2))} off`;
 }
 
 /** Same engine and settings as the server's recomputation at payment. */
-function priceOrder(lines: PricingLine[], d: OrderDiscount, settings: PosSettings, orderType: "DINE_IN" | "TAKEAWAY"): { totals: Totals | null; error: string | null } {
+function priceOrder(lines: PricingLine[], d: OrderDiscount, pricing: PricingSettings, orderType: PricingOrderType): { totals: Totals | null; error: string | null } {
   try {
-    return { totals: computeTotals(lines, d, settings.pricing, orderType), error: null };
+    return { totals: computeTotals(lines, d, pricing, orderType), error: null };
   } catch (e) {
     if (e instanceof PricingError) return { totals: null, error: e.message };
     throw e;
@@ -149,14 +186,21 @@ function PayForm({
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  /** The row whose amount is being keyed in; any other row starts over at the first key. */
+  const [keying, setKeying] = useState<number | null>(null);
+  // On a touch screen the number pad below replaces the on-screen keyboard.
+  const touch = useMediaQuery("(pointer: coarse)", { noSsr: true });
+  const roomForPad = useMediaQuery("(min-width:600px)", { noSsr: true });
 
+  // The order keeps the delivery fee it was placed with.
+  const pricing: PricingSettings = { ...settings.pricing, deliveryCharge: order.deliveryCharge };
   const lines = useMemo(
     () => order.items.map((i) => ({ unitPrice: i.unitPrice, quantity: i.quantity, itemDiscount: i.itemDiscountAmount, campaignUnitDiscount: i.campaignUnitDiscount })),
     [order.items],
   );
-  const priced = priceOrder(lines, discount.discount, settings, order.orderType);
+  const priced = priceOrder(lines, discount.discount, pricing, order.orderType);
   const total = priced.totals?.total ?? order.total;
-  const storedTotals = priceOrder(lines, stored, settings, order.orderType).totals;
+  const storedTotals = priceOrder(lines, stored, pricing, order.orderType).totals;
   const storedOverLimit = storedTotals !== null && new Decimal(discountPercent(storedTotals)).gt(new Decimal(myLimit).plus("0.01"));
   const discountTotal = priced.totals ? new Decimal(priced.totals.orderDiscountAmount).plus(priced.totals.itemDiscountTotal) : null;
 
@@ -181,6 +225,7 @@ function PayForm({
     // Changing the method keeps an untouched single row following the total.
     setRows((rs) => rs.map((r) => (r.id === id ? { ...r, method } : r)));
     setActiveId(id);
+    setKeying(null);
   }
 
   function addRow() {
@@ -193,6 +238,12 @@ function PayForm({
       { id, method, amount: preview.due !== "0.00" ? preview.due : "", reference: "" },
     ]);
     setActiveId(id);
+    setKeying(null);
+  }
+
+  function pressKey(k: KeypadKey) {
+    patch(active.id, { amount: keypadPress(keying === active.id ? active.amount : "", k) });
+    setKeying(active.id);
   }
 
   function removeRow(id: number) {
@@ -236,188 +287,146 @@ function PayForm({
     }
   }
 
-  const changedDiscount = discountChanged(stored, discount.discount);
-
   return (
     <>
       <Box component="form" onSubmit={confirm} noValidate sx={{ display: "flex", flexDirection: "column", minHeight: 0 }}>
-        <Box sx={{ px: 3, pt: 2.5, pb: 2, bgcolor: brand.charcoal, color: brand.cream, display: "flex", alignItems: "flex-start", gap: 2 }}>
+        <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1, pl: { xs: 2, sm: 3 }, pr: 1.5, pt: 2 }}>
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography sx={{ fontWeight: 700, opacity: 0.8 }} noWrap>
+            <Typography component="h2" noWrap sx={{ fontSize: 15, fontWeight: 600, color: ui.muted }}>
               {orderTitle(order)} · {order.invoiceNo}
             </Typography>
-            <Typography variant="overline" sx={{ opacity: 0.7 }}>
-              Total to pay
-            </Typography>
-            <Box
-              component={motion.div}
-              key={total}
-              initial={{ opacity: 0.4, y: -4 }}
-              animate={{ opacity: 1, y: 0 }}
-              sx={{ fontFamily: display, fontSize: 52, fontWeight: 700, lineHeight: 1, color: "#fff", fontVariantNumeric: "tabular-nums" }}
-              data-testid="pay-total"
-            >
+            <Typography component="p" data-testid="pay-total" sx={{ fontSize: "clamp(2.4rem, 1.9rem + 2.4vw, 3.1rem)", fontWeight: 750, letterSpacing: "-0.04em", lineHeight: 1.15, ...tabular }}>
               {taka(total)}
-            </Box>
-            {discountTotal && discountTotal.gt(0) ? (
-              <Typography variant="body2" sx={{ mt: 0.5, opacity: 0.8 }}>
-                Includes −{taka(discountTotal.toFixed(2))} discount
-              </Typography>
-            ) : null}
+            </Typography>
+            {discountTotal && discountTotal.gt(0) ? <Typography sx={{ fontSize: 13.5, color: ui.good }}>After {taka(discountTotal.toFixed(2))} discount</Typography> : null}
           </Box>
-          <IconButton aria-label="Close" onClick={onClose} disabled={submitting} sx={{ color: brand.cream, width: 44, height: 44 }}>
-            <X size={22} />
+          <IconButton aria-label="Close" onClick={onClose} disabled={submitting}>
+            <X size={20} />
           </IconButton>
         </Box>
 
-        <Box sx={{ px: 3, py: 2, flex: 1, minHeight: 0, overflowY: "auto", display: "flex", flexDirection: "column", gap: 1.75 }}>
-          {effective.map((r, idx) => (
-            <Box
-              key={r.id}
-              onFocusCapture={() => setActiveId(r.id)}
-              sx={{
-                p: split ? 1.5 : 0,
-                borderRadius: "14px",
-                border: split ? `1.5px solid ${r.id === active.id ? brand.saffron : brand.line}` : "none",
-                display: "flex",
-                flexDirection: "column",
-                gap: 1.25,
-              }}
-            >
-              {split ? (
-                <Box sx={{ display: "flex", alignItems: "center" }}>
-                  <Typography sx={{ fontWeight: 800, flex: 1 }}>Payment {idx + 1}</Typography>
-                  <IconButton aria-label={`Remove payment ${idx + 1}`} onClick={() => removeRow(r.id)} disabled={submitting} sx={{ width: 44, height: 44 }}>
-                    <X size={18} />
-                  </IconButton>
-                </Box>
-              ) : null}
-              <MethodTabs value={r.method} onChange={(m) => setMethod(r.id, m)} size={split ? "sm" : "lg"} />
-              <Box sx={{ display: "flex", gap: 1.25 }}>
+        <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto", px: { xs: 2, sm: 3 }, py: 2, display: "grid", gap: 3, alignItems: "start", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "minmax(0, 1fr) 232px" } }}>
+          <Box sx={{ display: "grid", gap: 1.5, minWidth: 0 }}>
+            {effective.map((r, idx) => (
+              <Box
+                key={r.id}
+                onFocusCapture={() => setActiveId(r.id)}
+                sx={split ? { p: 1.5, borderRadius: "14px", border: `1px solid ${r.id === active.id ? ui.primary : ui.line}`, display: "grid", gap: 1.25 } : { display: "grid", gap: 1.5 }}
+              >
+                {split ? (
+                  <Box sx={{ display: "flex", alignItems: "center", my: -0.5 }}>
+                    <Typography sx={{ fontWeight: 700, fontSize: 14, flex: 1 }}>Payment {idx + 1}</Typography>
+                    <IconButton aria-label={`Remove payment ${idx + 1}`} onClick={() => removeRow(r.id)} disabled={submitting}>
+                      <X size={17} />
+                    </IconButton>
+                  </Box>
+                ) : null}
+                <Methods label={split ? `Method of payment ${idx + 1}` : "Payment method"} value={r.method} onChange={(m) => setMethod(r.id, m)} disabled={submitting} />
                 <TextField
-                  autoFocus={idx === 0}
+                  autoFocus={idx === 0 && !touch}
+                  fullWidth
+                  size="medium"
                   label={r.method === "CASH" ? "Cash received" : `${methodLabel(r.method)} amount`}
                   value={r.amount}
-                  onChange={(e) => patch(r.id, { amount: e.target.value })}
+                  onChange={(e) => {
+                    setKeying(null);
+                    patch(r.id, { amount: e.target.value });
+                  }}
                   onFocus={(e) => e.target.select()}
-                  sx={{ flex: 1 }}
                   slotProps={{
-                    htmlInput: { inputMode: "decimal", maxLength: 13, "aria-label": `Payment ${idx + 1} amount` },
-                    input: {
-                      startAdornment: <InputAdornment position="start">৳</InputAdornment>,
-                      sx: { fontSize: 22, fontWeight: 800, fontVariantNumeric: "tabular-nums" },
-                    },
+                    htmlInput: { inputMode: touch && roomForPad ? "none" : "decimal", maxLength: 13, "aria-label": `Payment ${idx + 1} amount` },
+                    input: { startAdornment: <InputAdornment position="start">৳</InputAdornment>, sx: { "& input": { fontSize: 22, fontWeight: 700, ...tabular } } },
                   }}
                 />
                 {r.method !== "CASH" ? (
                   <TextField
                     label="Reference (optional)"
-                    placeholder="Txn ID / last 4"
+                    placeholder="Transaction ID or last 4 digits"
                     value={r.reference}
                     onChange={(e) => patch(r.id, { reference: e.target.value })}
-                    sx={{ flex: 1 }}
-                    slotProps={{ htmlInput: { maxLength: 100 } }}
+                    fullWidth
+                    slotProps={{ htmlInput: { maxLength: 100, autoComplete: "off" } }}
                   />
                 ) : null}
+                {r.id === active.id && quick.length > 0 ? (
+                  <Box role="group" aria-label="Quick cash" sx={{ display: "grid", gap: 0.75, gridTemplateColumns: "repeat(auto-fill, minmax(92px, 1fr))" }}>
+                    {quick.map((q, i) => {
+                      const on = r.amount === q;
+                      return (
+                        <ButtonBase
+                          key={q}
+                          type="button"
+                          aria-pressed={on}
+                          disabled={submitting}
+                          onClick={() => {
+                            setKeying(null);
+                            patch(r.id, { amount: q });
+                          }}
+                          sx={{
+                            minHeight: 46,
+                            borderRadius: "11px",
+                            fontWeight: 650,
+                            fontSize: 15,
+                            border: `1px solid ${on ? ui.primary : ui.line}`,
+                            bgcolor: on ? ui.primarySoft : ui.surface,
+                            color: on ? ui.primaryStrong : ui.text,
+                            "&:hover": { borderColor: ui.primary },
+                            "&:focus-visible": { outline: `2px solid ${ui.primary}`, outlineOffset: 2 },
+                            ...tabular,
+                          }}
+                        >
+                          {i === 0 ? "Exact" : taka(q)}
+                        </ButtonBase>
+                      );
+                    })}
+                  </Box>
+                ) : null}
               </Box>
-              {r.id === active.id && quick.length > 0 ? (
-                <Box role="group" aria-label="Quick cash" sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
-                  {quick.map((q, i) => (
-                    <ButtonBase
-                      key={q}
-                      onClick={() => patch(r.id, { amount: q })}
-                      disabled={submitting}
-                      sx={{
-                        minHeight: 48,
-                        minWidth: 84,
-                        px: 1.75,
-                        borderRadius: "12px",
-                        fontWeight: 800,
-                        fontSize: 16,
-                        border: `1.5px solid ${r.amount === q ? brand.red : brand.line}`,
-                        bgcolor: r.amount === q ? "rgba(178,58,40,0.08)" : "#fff",
-                        color: brand.charcoal,
-                        fontVariantNumeric: "tabular-nums",
-                      }}
-                    >
-                      {i === 0 ? `Exact ${taka(q)}` : taka(q)}
-                    </ButtonBase>
-                  ))}
-                </Box>
+            ))}
+            <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1, ml: -1 }}>
+              <Button size="small" onClick={addRow} disabled={submitting || rows.length >= MAX_ROWS} startIcon={<Plus size={16} />}>
+                Split payment
+              </Button>
+              {canDiscount || storedOverLimit ? (
+                <Button size="small" onClick={() => setDiscountOpen(true)} disabled={submitting} startIcon={<BadgePercent size={16} />}>
+                  {discountText(discount.discount)}
+                </Button>
               ) : null}
             </Box>
-          ))}
-
-          <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
-            <Button onClick={addRow} disabled={submitting || rows.length >= MAX_ROWS} startIcon={<Plus size={18} />} sx={{ minHeight: 44 }}>
-              Split payment
-            </Button>
-            <Box sx={{ flex: 1 }} />
-            {canDiscount || storedOverLimit ? (
-              <Button
-                onClick={() => setDiscountOpen(true)}
-                disabled={submitting}
-                startIcon={<BadgePercent size={18} />}
-                sx={{ minHeight: 44 }}
-                color={changedDiscount ? "secondary" : "primary"}
-              >
-                {discountText(discount.discount)}
-              </Button>
-            ) : null}
+          </Box>
+          <Box sx={{ display: { xs: "none", sm: "block" } }}>
+            <Keypad onKey={pressKey} disabled={submitting} />
           </Box>
         </Box>
 
-        <Box sx={{ px: 3, pb: 2.5, pt: 1.5, display: "flex", flexDirection: "column", gap: 1.25, borderTop: 1, borderColor: "divider" }}>
-          <Box sx={{ display: "flex", gap: 1 }} aria-live="polite">
+        <Box sx={{ px: { xs: 2, sm: 3 }, pt: 1.5, pb: 2.5, display: "grid", gap: 1.5, borderTop: `1px solid ${ui.line}` }}>
+          <Box sx={{ display: "flex", gap: 2 }} aria-live="polite">
             <Stat label="Due" value={taka(preview.due)} tone={preview.due !== "0.00" ? "due" : undefined} />
-            <Stat label="Paid" value={taka(preview.paid)} />
+            <Stat label="Received" value={taka(preview.paid)} />
             <Stat label="Change" value={taka(preview.change)} tone={preview.change !== "0.00" ? "change" : undefined} />
           </Box>
-
           {priced.error || preview.error ? (
-            <Typography role="alert" sx={{ color: "error.main", fontWeight: 700 }}>
+            <Typography role="alert" sx={{ color: ui.bad, fontWeight: 600, fontSize: 14 }}>
               {priced.error ?? preview.error}
             </Typography>
           ) : null}
-          {error ? (
-            <Alert severity="error" sx={{ borderRadius: "12px" }}>
-              {error}
-            </Alert>
-          ) : null}
-          <ButtonBase
+          {error ? <Alert severity="error">{error}</Alert> : null}
+          <Button
             type="submit"
-            component={motion.button}
-            nativeButton
-            whileTap={{ scale: 0.98 }}
+            variant="contained"
+            size="large"
             disabled={submitting || !preview.ok || priced.error !== null}
-            sx={{
-              width: "100%",
-              minHeight: 64,
-              borderRadius: "16px",
-              fontSize: 19,
-              fontWeight: 800,
-              color: "#fff",
-              gap: 1.25,
-              backgroundImage: `linear-gradient(135deg, ${brand.red} 0%, ${brand.redDark} 100%)`,
-              boxShadow: "0 10px 22px rgba(142,44,30,0.28)",
-              "&.Mui-disabled": { backgroundImage: "none", bgcolor: brand.creamDeep, color: brand.muted, boxShadow: "none" },
-            }}
+            startIcon={submitting ? <CircularProgress size={18} sx={{ color: "inherit" }} /> : <Check size={20} />}
+            sx={{ minHeight: 56, fontSize: 17, ...tabular }}
           >
-            {submitting ? <CircularProgress size={22} sx={{ color: "inherit" }} /> : <CheckCircle2 size={22} />}
-            {submitting
-              ? "Taking payment…"
-              : preview.ok
-                ? `Confirm payment · ${taka(total)}`
-                : preview.due !== "0.00"
-                  ? `${taka(preview.due)} still due`
-                  : "Check the amounts"}
-          </ButtonBase>
+            {submitting ? "Taking payment…" : preview.ok ? `Confirm ${taka(total)}` : preview.due !== "0.00" ? `${taka(preview.due)} still due` : "Check the amounts"}
+          </Button>
         </Box>
       </Box>
       <DiscountDialog
         open={discountOpen}
         lines={lines}
-        pricing={settings.pricing}
+        pricing={pricing}
         orderType={order.orderType}
         stored={stored}
         current={discount.discount}
@@ -437,20 +446,13 @@ function PayForm({
 
 function PrintState({ task }: { task: PrintTask }) {
   const s = task.state;
-  let text: string | null = null;
-  let color = "text.secondary";
-  if (s.phase === "printing") text = "Printing…";
-  else if (s.phase === "done" && s.outcome.status === "SUCCESS") {
-    text = "Printed ✓";
-    color = "#1F7A4D";
-  } else if (s.phase === "done") {
-    text = "Receipt not printed";
-    color = "error.main";
-  }
-  if (!text) return null;
+  if (s.phase === "idle") return null;
+  const printed = s.phase === "done" && s.outcome.status === "SUCCESS";
+  const text = s.phase === "printing" ? "Printing…" : printed ? "Receipt printed" : "Receipt not printed";
+  const color = s.phase === "printing" ? ui.muted : printed ? ui.good : ui.bad;
   return (
-    <Typography role="status" sx={{ mt: 1.5, fontWeight: 700, color, display: "flex", alignItems: "center", justifyContent: "center", gap: 1 }}>
-      {s.phase === "printing" ? <CircularProgress size={16} sx={{ color: "inherit" }} /> : null}
+    <Typography role="status" sx={{ mt: 1.5, fontSize: 14, fontWeight: 600, color, display: "flex", alignItems: "center", justifyContent: "center", gap: 1 }}>
+      {s.phase === "printing" ? <CircularProgress size={15} sx={{ color: "inherit" }} /> : printed ? <Check size={16} aria-hidden /> : null}
       {text}
     </Typography>
   );
@@ -498,54 +500,36 @@ function Done({
   const isPrinting = task.state.phase === "printing";
 
   return (
-    <Box sx={{ px: 3, pt: 4, pb: 3, textAlign: "center" }}>
-      <Box
-        component={motion.div}
-        initial={{ scale: 0.6, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        transition={{ type: "spring", stiffness: 420, damping: 22 }}
-        sx={{ width: 72, height: 72, mx: "auto", borderRadius: "50%", display: "grid", placeItems: "center", bgcolor: "#E3F4EA", color: "#1F7A4D" }}
-      >
-        <CheckCircle2 size={40} />
+    <Box sx={{ px: { xs: 2, sm: 4 }, pt: 4, pb: 3, textAlign: "center" }}>
+      <Box sx={{ width: 64, height: 64, mx: "auto", borderRadius: "50%", display: "grid", placeItems: "center", bgcolor: ui.goodSoft, color: ui.good }}>
+        <CheckCircle2 size={34} aria-hidden />
       </Box>
-      <Typography sx={{ mt: 1.5, fontWeight: 700, color: "text.secondary" }}>
-        Paid · {order.invoiceNo} · {order.payments.map((p) => methodLabel(p.method)).join(" + ")}
+      <Typography component="h2" sx={{ mt: 1.5, fontSize: 18, fontWeight: 700 }}>
+        Payment complete
       </Typography>
-      <Typography variant="overline" component="p" sx={{ mt: 2, color: "text.secondary" }}>
+      <Typography sx={{ fontSize: 14, color: ui.muted }}>
+        {order.invoiceNo} · {order.payments.map((p) => methodLabel(p.method)).join(" + ")}
+      </Typography>
+      <Typography component="p" sx={{ mt: 3, fontSize: 15, fontWeight: 600, color: ui.muted }}>
         {hasChange ? "Give change" : "No change due"}
       </Typography>
-      <Box
-        data-testid="pay-change"
-        sx={{ fontFamily: display, fontSize: 72, fontWeight: 700, lineHeight: 1, color: hasChange ? "#1F7A4D" : brand.charcoal, fontVariantNumeric: "tabular-nums" }}
-      >
+      <Typography component="p" data-testid="pay-change" sx={{ fontSize: "clamp(3rem, 2.4rem + 3vw, 4rem)", fontWeight: 750, letterSpacing: "-0.045em", lineHeight: 1.1, color: hasChange ? ui.good : ui.text, ...tabular }}>
         {taka(changeAmount)}
-      </Box>
-      <Typography sx={{ mt: 1, color: "text.secondary", fontWeight: 600 }}>
-        Total {taka(order.total)} · received {taka(order.paidAmount)}
+      </Typography>
+      <Typography sx={{ mt: 0.5, fontSize: 14, color: ui.muted, ...tabular }}>
+        {taka(order.total)} total, {taka(order.paidAmount)} received
       </Typography>
       <PrintState task={task} />
-      <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1.4fr", gap: 1.25, mt: 2.5 }}>
-        <Button
-          variant="outlined"
-          onClick={printReceipt}
-          disabled={isPrinting}
-          startIcon={isPrinting ? <CircularProgress size={16} sx={{ color: "inherit" }} /> : <Printer size={18} />}
-          sx={{ minHeight: 60, borderRadius: "16px", fontSize: 16 }}
-        >
+      <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1.4fr", gap: 1, mt: 3 }}>
+        <Button variant="outlined" size="large" onClick={printReceipt} disabled={isPrinting} startIcon={<Printer size={18} />} sx={{ minHeight: 54 }}>
           {receiptLabel}
         </Button>
-        <Button
-          autoFocus
-          variant="contained"
-          onClick={onClose}
-          startIcon={<ShoppingBag size={20} />}
-          sx={{ minHeight: 60, borderRadius: "16px", fontSize: 17, fontWeight: 800, bgcolor: brand.charcoal, "&:hover": { bgcolor: "#1d1917" } }}
-        >
+        <Button autoFocus variant="contained" size="large" onClick={onClose} startIcon={<Plus size={19} />} sx={{ minHeight: 54 }}>
           New order
         </Button>
       </Box>
-      <Button size="small" onClick={() => setReceipt(true)} sx={{ mt: 1.5, minHeight: 44, color: "text.secondary" }}>
-        Preview receipt
+      <Button size="small" onClick={() => setReceipt(true)} sx={{ mt: 1 }}>
+        View receipt
       </Button>
       <ReceiptPreview
         order={receipt ? order : null}
@@ -556,14 +540,14 @@ function Done({
         onPrint={printReceipt}
         onClose={() => setReceipt(false)}
       />
-      <PrintFailedDialog task={task} what="The receipt" note="The payment is saved — nothing needs to be redone." />
+      <PrintFailedDialog task={task} what="The receipt" note="The payment is saved. Nothing needs to be redone." />
     </Box>
   );
 }
 
 /**
- * Take payment (F9): big total, Cash / Card / bKash / Nagad / Rocket, split
- * rows, quick cash, live Due / Paid / Change, optional final discount, then a
+ * Take payment (F9): the total, Cash / Card / bKash / Nagad / Rocket, split
+ * rows, quick cash and a number pad, live Due / Received / Change, optional final discount, then a
  * success screen with the change, "Print receipt" and "New order".
  * One idempotency key per opening (`paymentKey`): retries can never double-charge.
  */
@@ -579,11 +563,11 @@ export default function PaymentDialog(props: Props) {
         if (reason === "backdropClick" && !shown) return;
         props.onClose();
       }}
-      maxWidth="sm"
+      maxWidth={shown ? "xs" : "sm"}
       fullWidth
       slotProps={{
         // The dialog has no title element: name it on the role="dialog" paper (a root aria-label names nothing).
-        paper: { "aria-label": "Take payment", sx: { borderRadius: "24px", overflowX: "hidden", overflowY: "auto", bgcolor: brand.cream } },
+        paper: { "aria-label": "Take payment", sx: { maxWidth: shown ? 440 : 680 } },
         transition: { onExited: props.onExited },
       }}
     >

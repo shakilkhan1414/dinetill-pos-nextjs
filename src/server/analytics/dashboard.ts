@@ -7,6 +7,7 @@ import type { AuthUser } from "@/lib/auth/login";
 import { customRange, DHAKA_TZ, dhakaIsoDay, presetRange, type DateRange, type RangePreset } from "@/lib/dates";
 import { roundMoney } from "@/lib/money";
 import { hasPermission } from "@/lib/rbac/check";
+import { hourAndType, previousPeriod } from "./breakdowns";
 import { DHAKA_DAY_SQL, DHAKA_YEAR_SQL, PAID_SQL, PIECES_SQL, paidOrderGroups, snapshotKeySql } from "./sql";
 import type {
   CategoryRow,
@@ -353,7 +354,7 @@ export async function getDashboard(
   const where = paidWhere(branchId, range);
   const historyStart = historyStartFor(range, now);
 
-  const [totals, refundAgg, items, weekStartDay, recent, payments, all, older, openAgg] = await Promise.all([
+  const [totals, refundAgg, items, weekStartDay, recent, payments, all, older, openAgg, split, previous] = await Promise.all([
     db.order.aggregate({
       where,
       _count: { _all: true },
@@ -376,11 +377,12 @@ export async function getDashboard(
       _sum: { total: true },
       _min: { createdAt: true },
     }),
+    hourAndType(db, branchId, range),
+    previousPeriod(db, branchId, range, now),
   ]);
   const { daily, employees } = await rangeSeries(db, branchId, range, all);
   const weekly = weeklySeries(all, now, weekStartDay);
   const { monthly, yearly } = monthlyAndYearlySeries(all, older, now);
-
 
   // KPIs
   const orders = totals._count._all;
@@ -462,10 +464,10 @@ export async function getDashboard(
     .sort(([an, a], [bn, b]) => b.pieces - a.pieces || an.localeCompare(bn))[0];
   const topCategory = categoryList[0];
 
-
   return {
     range: { start: range.start.toISOString(), end: range.end.toISOString() },
     kpis,
+    previous,
     bestSellingItem: topItem ? { name: topItem[0], pieces: topItem[1].pieces } : null,
     bestCategory: topCategory ? { name: topCategory[0], sales: money(topCategory[1].sales) } : null,
     openOrders: {
@@ -475,6 +477,7 @@ export async function getDashboard(
     },
     recentOrders: recent,
     series: {
+      ...split,
       daily,
       weekly,
       monthly,

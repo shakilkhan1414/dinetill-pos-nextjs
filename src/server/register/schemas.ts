@@ -192,26 +192,12 @@ export function parseRegisterUrl(sp: Sp): RegisterUrlState {
 
 /* ---------------------------------------------------------------- messages */
 
-export const SESSION_NOT_FOUND = "Shift not found";
-export const SHIFT_ALREADY_CLOSED = "This shift is already closed";
-export const CLOSE_KEY_REUSED = "This close request was already used for another shift";
-export const REGISTER_NAME_TAKEN = "A register with this name already exists";
-export const REGISTER_HAS_OPEN_SHIFT = "Close the open shift on this register first";
+export const SESSION_NOT_FOUND = "Day not found";
+export const SHIFT_ALREADY_CLOSED = "This day is already closed";
+export const CLOSE_KEY_REUSED = "This close request was already used for another day";
+export const REGISTER_NAME_TAKEN = "A till with this name already exists";
+export const REGISTER_HAS_OPEN_SHIFT = "This till is open. End its day first.";
 export const MOVEMENT_TOO_LARGE = "Amount is too large";
 export const registerBusyMessage = (registerName: string, userName: string) =>
-  `${registerName} already has an open shift (${userName})`;
+  `${registerName} is already open (${userName})`;
 
-export const REGISTER_PAGE_SIZES = [25, 50, 100, 5000] as const;
-
-/** URL search params for a sessions-list state (defaults omitted). */
-export function registerUrlParams(s: RegisterUrlState): Record<string, string> {
-  const out: Record<string, string> = {};
-  if (s.registerId) out.registerId = String(s.registerId);
-  if (s.userId) out.userId = String(s.userId);
-  if (s.status) out.status = s.status;
-  if (s.from) out.from = s.from;
-  if (s.to) out.to = s.to;
-  if (s.page > 1) out.page = String(s.page);
-  if (s.pageSize !== 25) out.pageSize = String(s.pageSize);
-  return out;
-}

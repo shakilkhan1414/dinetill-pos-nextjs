@@ -24,7 +24,6 @@ export type OrderStatusKey = (typeof ORDER_STATUSES)[number];
 export const OPEN_ORDER_STATUSES = ["PENDING", "PREPARING", "READY", "SERVED"] as const;
 
 export const PAYMENT_STATUSES = ["UNPAID", "PAID", "PARTIALLY_REFUNDED", "REFUNDED"] as const;
-export type PaymentStatusKey = (typeof PAYMENT_STATUSES)[number];
 
 export const PAGE_SIZES = [25, 50, 100, 5000] as const;
 export type PageSize = (typeof PAGE_SIZES)[number];

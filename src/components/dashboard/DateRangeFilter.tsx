@@ -1,20 +1,18 @@
 "use client";
 
-import DateField from "@/components/ui/DateField";
 import { useState, useTransition, type FormEvent } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import LinearProgress from "@mui/material/LinearProgress";
-import ToggleButton from "@mui/material/ToggleButton";
-import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
-import Typography from "@mui/material/Typography";
-import { CalendarDays } from "lucide-react";
+import DateField from "@/components/ui/DateField";
+import Segmented from "@/components/ui/Segmented";
+import { ui } from "@/theme/tokens";
 import { PRESET_LABELS, PRESET_ORDER, type DashboardPreset } from "./range";
 
 /**
- * URL-driven range filter: every change is a navigation (search params), the
- * server re-renders the dashboard. No client-side data fetching.
+ * Date range in the URL: every change is a navigation and the server renders
+ * the page again.
  */
 export default function DateRangeFilter({
   preset,
@@ -43,95 +41,41 @@ export default function DateRangeFilter({
     startTransition(() => router.push(`${pathname}?${qs.toString()}`, { scroll: false }));
   };
 
-  const onPreset = (_: unknown, value: DashboardPreset | null) => {
-    if (!value) return;
-    if (value === "custom") {
-      setShowCustom(true);
-      return;
-    }
-    setShowCustom(false);
-    go(new URLSearchParams({ preset: value }));
+  const onPreset = (value: DashboardPreset) => {
+    setShowCustom(value === "custom");
+    if (value !== "custom") go(new URLSearchParams({ preset: value }));
   };
 
-  const invalid = !customFrom || !customTo || customFrom > customTo;
+  const backwards = Boolean(customFrom && customTo && customFrom > customTo);
+  const invalid = !customFrom || !customTo || backwards;
   const onApply = (e: FormEvent) => {
     e.preventDefault();
-    if (invalid) return;
-    go(new URLSearchParams({ preset: "custom", from: customFrom, to: customTo }));
+    if (!invalid) go(new URLSearchParams({ preset: "custom", from: customFrom, to: customTo }));
   };
-
-  const selected: DashboardPreset = showCustom ? "custom" : preset;
 
   return (
     <Box sx={{ position: "relative" }}>
-      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.5, alignItems: "center", justifyContent: "space-between" }}>
-        <ToggleButtonGroup
-          exclusive
-          size="small"
-          value={selected}
-          onChange={onPreset}
-          aria-label="Date range"
-          sx={{
-            bgcolor: "#FFFFFF",
-            flexWrap: "wrap",
-            "& .MuiToggleButton-root": {
-              px: 1.75,
-              py: 0.75,
-              textTransform: "none",
-              fontWeight: 600,
-              color: "text.secondary",
-              borderColor: "divider",
-            },
-            "& .MuiToggleButton-root.Mui-selected, & .MuiToggleButton-root.Mui-selected:hover": {
-              bgcolor: "primary.main",
-              color: "#FFFFFF",
-            },
-          }}
-        >
-          {PRESET_ORDER.map((p) => (
-            <ToggleButton key={p} value={p}>
-              {PRESET_LABELS[p]}
-            </ToggleButton>
-          ))}
-        </ToggleButtonGroup>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1, color: "text.secondary" }}>
-          <CalendarDays size={16} aria-hidden />
-          <Typography variant="body2" sx={{ fontWeight: 600 }} aria-live="polite">
-            {label}
-          </Typography>
+      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.25, alignItems: "center", justifyContent: "space-between" }}>
+        {/* One row that scrolls sideways on a phone, running to the screen's edge. */}
+        <Box sx={{ overflowX: "auto", scrollbarWidth: "none", mx: { xs: -2, sm: 0 }, px: { xs: 2, sm: 0 }, maxWidth: { xs: "calc(100% + 32px)", sm: "100%" } }}>
+          <Segmented ariaLabel="Dates" value={showCustom ? "custom" : preset} onChange={onPreset} options={PRESET_ORDER.map((value) => ({ value, label: PRESET_LABELS[value] }))} sx={{ gridAutoColumns: "auto" }} />
+        </Box>
+        <Box aria-live="polite" sx={{ fontSize: 14, fontWeight: 550, color: ui.muted }}>
+          {label}
         </Box>
       </Box>
 
       {showCustom ? (
-        <Box
-          component="form"
-          onSubmit={onApply}
-          sx={{ display: "flex", flexWrap: "wrap", gap: 1.5, alignItems: "flex-start", mt: 1.5 }}
-        >
-          <DateField size="small" label="From" fullWidth={false} value={customFrom} onChange={setCustomFrom} max={customTo || undefined} sx={{ width: 190 }} />
-          <DateField
-            size="small"
-            label="To"
-            fullWidth={false}
-            value={customTo}
-            onChange={setCustomTo}
-            min={customFrom || undefined}
-            error={Boolean(customFrom && customTo && customFrom > customTo)}
-            helperText={customFrom && customTo && customFrom > customTo ? "Must be on or after the start date" : undefined}
-            sx={{ width: 190 }}
-          />
-          <Button type="submit" variant="contained" disabled={invalid || pending} sx={{ height: 40 }}>
-            Apply
+        <Box component="form" onSubmit={onApply} sx={{ display: "grid", gridTemplateColumns: { xs: "1fr 1fr", sm: "190px 190px auto" }, justifyContent: "start", gap: 1.25, alignItems: "start", mt: 1.5 }}>
+          <DateField label="From" value={customFrom} onChange={setCustomFrom} max={customTo || undefined} />
+          <DateField label="To" value={customTo} onChange={setCustomTo} min={customFrom || undefined} error={backwards} helperText={backwards ? "Must be on or after the start date" : undefined} />
+          <Button type="submit" variant="contained" disabled={invalid || pending} sx={{ gridColumn: { xs: "1 / -1", sm: "auto" } }}>
+            Show
           </Button>
         </Box>
       ) : null}
 
-      {pending ? (
-        <LinearProgress
-          aria-label="Updating dashboard"
-          sx={{ position: "absolute", left: 0, right: 0, bottom: -10, height: 2, borderRadius: 1 }}
-        />
-      ) : null}
+      {pending ? <LinearProgress aria-label="Loading" sx={{ position: "absolute", left: 0, right: 0, bottom: -9, height: 2, borderRadius: 1 }} /> : null}
     </Box>
   );
 }

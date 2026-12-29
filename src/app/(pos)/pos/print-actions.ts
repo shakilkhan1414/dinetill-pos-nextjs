@@ -10,16 +10,17 @@ import type { PermissionKey } from "@/lib/rbac/permissions";
 
 /**
  * POS print actions. A job is created (PENDING) on the server, printed by the
- * browser and then reported. Test pages need
- * `printers.manage`, refund slips `orders.refund` plus `pos.sell` (the service asserts both); everything else `pos.sell`.
+ * browser and then reported. Test pages need `printers.manage`, refund slips
+ * `orders.refund`, reprints and bills `pos.sell` or `orders.view_all`; everything else `pos.sell`.
  */
 
 const idSchema = z.number().int().positive();
 
-function permissionFor(input: PrintJobInput): PermissionKey {
+function permissionFor(input: PrintJobInput): PermissionKey | PermissionKey[] {
   const kind = input && typeof input === "object" ? input.kind : undefined;
   if (kind === "TEST") return "printers.manage";
   if (kind === "REFUND") return "orders.refund";
+  if (kind === "REPRINT" || kind === "BILL") return ["pos.sell", "orders.view_all"];
   return "pos.sell";
 }
 
@@ -37,7 +38,7 @@ export async function reportPrintJobAction(
 ): Promise<ActionResult<PrintJobView>> {
   return runAction({
     // Any user who may create some print job may report it (the service checks the same set).
-    permission: ["pos.sell", "orders.refund", "printers.manage"],
+    permission: ["pos.sell", "orders.view_all", "orders.refund", "printers.manage"],
     schema: printJobReportInput.extend({ jobId: idSchema }),
     input,
     run: ({ jobId, ...report }, user) => reportPrintJob(prisma, user, jobId, report),
@@ -47,7 +48,7 @@ export async function reportPrintJobAction(
 /** Default printer summary (paper, auto-print) and whether kitchen tickets are on. */
 export async function getPrinterStatusAction(): Promise<ActionResult<PrinterStatus>> {
   return runAction({
-    permission: "pos.sell",
+    permission: ["pos.sell", "orders.view_all", "orders.refund"],
     schema: z.undefined().optional(),
     input: undefined,
     run: (_, user) => getPrinterStatus(prisma, user),

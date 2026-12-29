@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_RECEIPT_FIELDS, RECEIPT_LOGO_URL, type ReceiptData } from "@/lib/receipt";
+import { DEFAULT_RECEIPT_FIELDS, type ReceiptData } from "@/lib/receipt";
 import { BROWSER_PRINT_FAILED, BROWSER_PRINT_TIMEOUT_MS, browserPrint, printTicket } from "@/lib/print";
 import type { PrinterConfig } from "@/server/printing/printers";
 import type { PrintJobTicket } from "@/server/printing/jobs";
@@ -18,8 +18,9 @@ const printer = (over: Partial<PrinterConfig> = {}): PrinterConfig => ({
   ...over,
 });
 
+const LOGO = "/media/shop/a.png";
 const receipt: ReceiptData = {
-  shop: { name: "DineTill", currencySymbol: "৳" },
+  shop: { name: "DineTill", logoUrl: LOGO, currencySymbol: "৳" },
   invoiceNo: "DT-0001",
   issuedAt: "2026-12-13T08:00:00.000Z",
   cashierName: "Rina",
@@ -55,14 +56,14 @@ describe("printTicket", () => {
     expect(html).toContain("DT-0001");
     expect(html).toContain("৳12,345.00");
     expect(html).toContain("size: 58mm auto");
-    expect(html).toContain(RECEIPT_LOGO_URL);
+    expect(html).toContain(LOGO);
     expect(d.report.mock.calls).toEqual([[42, "SUCCESS", undefined]]);
   });
 
   it("leaves the logo out when the printer's logo field is off", async () => {
     const d = fakes();
     await printTicket(ticket(printer({ receiptFields: { ...DEFAULT_RECEIPT_FIELDS, logo: false } })), d);
-    expect(d.browserPrint.mock.calls[0][0]).not.toContain(RECEIPT_LOGO_URL);
+    expect(d.browserPrint.mock.calls[0][0]).not.toContain(LOGO);
   });
 
   it("uses the printer's copies for receipts, unless told otherwise", async () => {

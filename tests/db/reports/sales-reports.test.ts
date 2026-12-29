@@ -223,7 +223,7 @@ describe("product-sales", () => {
   });
 
   it("searches, sorts and pages on the server", async () => {
-    const s = await productSales.run(prisma, admin, params({ search: "steamed" }));
+    const s = await productSales.run(prisma, admin, params({ search: "crispy" }));
     expect(s.total).toBe(2);
     expect(s.totals).toMatchObject({ orders: null, quantity: 6, pieces: 31 });
 

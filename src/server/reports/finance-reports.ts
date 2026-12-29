@@ -31,7 +31,7 @@ dayjs.extend(timezone);
 /* ------------------------------------------------------------- profit-loss */
 
 const PL_COLUMNS: ReportColumn[] = [
-  { key: "period", label: "Period", kind: "text" },
+  { key: "period", label: "Period", kind: "date" },
   { key: "orders", label: "Orders", kind: "number", align: "right" },
   { key: "grossSales", label: "Sales", kind: "money", align: "right", financial: true },
   { key: "tax", label: "Tax", kind: "money", align: "right", financial: true },
@@ -381,7 +381,7 @@ const MONEY_KEYS = ["opening", "sales", "refunds", "expenses", "purchases", "dep
 export const cashRegisterReport: ReportDefinition = {
   slug: "cash-register",
   title: "Cash register",
-  description: "Every shift opened in the period: cash in and out, expected, counted and difference.",
+  description: "Every day opened at the till in the period: cash in and out, expected, counted and difference.",
   group: "Finance",
   permission: "reports.sales",
   async run(db: PrismaClient, user: AuthUser, p: ReportParams): Promise<ReportResult> {
@@ -441,9 +441,9 @@ export const cashRegisterReport: ReportDefinition = {
       }
       return row;
     });
-    // Totals follow the search (matching shifts only).
+    // Totals follow the search (matching days only).
     const f = filterRows(rows, columns, p);
-    const totals: Row = { register: "Total", cashier: `${f.filtered.length} shifts` };
+    const totals: Row = { register: "Total", cashier: `${f.filtered.length} ${f.filtered.length === 1 ? "day" : "days"}` };
     for (const k of MONEY_KEYS) if (showCount || !COUNT_KEYS.has(k)) totals[k] = sumMoneyOf(f.filtered, k);
     return {
       columns,
@@ -451,9 +451,9 @@ export const cashRegisterReport: ReportDefinition = {
       total: f.total,
       totals,
       notes: [
-        ...(showCount ? [] : ["Expected, counted and difference need register management or financial reports access."]),
-        "Shifts opened in the period. Expected = opening + cash sales − cash refunds − expenses − purchases + deposits − withdrawals.",
-        "Closed shifts show the expected cash stored at close; open shifts show it live.",
+        ...(showCount ? [] : ["Expected, counted and difference need the till or financial reports permission."]),
+        "Days opened in the period. Expected = opening + cash sales − cash refunds − expenses − purchases + deposits − withdrawals.",
+        "Closed days show the expected cash stored at close; open days show it live.",
       ],
     };
   },

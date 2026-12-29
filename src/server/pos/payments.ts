@@ -28,6 +28,7 @@ import {
   ORDER_NOT_FOUND,
   PAYMENT_KEY_REUSED,
   payOrderInput,
+  type OrderTypeKey,
   type PayOrderInput,
 } from "./schemas";
 import { getOpenShift } from "./shifts";
@@ -41,7 +42,8 @@ const PAY_TX_TIMEOUT_MS = 15_000;
 
 type OrderForPricing = {
   cashierId: number;
-  orderType: "DINE_IN" | "TAKEAWAY";
+  orderType: OrderTypeKey;
+  deliveryCharge: Prisma.Decimal;
   items: { unitPrice: Prisma.Decimal; quantity: number; itemDiscountAmount: Prisma.Decimal; campaignUnitDiscount: Prisma.Decimal }[];
   orderDiscountType: "NONE" | "PERCENT" | "FIXED";
   orderDiscountValue: Prisma.Decimal;
@@ -81,6 +83,7 @@ async function planDiscount(
     requested,
     s,
     order.orderType,
+    money(order.deliveryCharge),
   );
   const percent = new Decimal(discountPercent(totals));
   const limit = paymentLimit({
@@ -119,9 +122,7 @@ async function existingPayment(db: Db, user: AuthUser, orderId: number, key: unk
 /**
  * Takes payment for an open unpaid order. In one transaction under the order
  * row lock: totals recomputed with the final discount and current settings,
- * applied
- * payments, PAID/COMPLETED, unit-cost snapshot, recipe stock deduction (once)
- * and the cash portion into the paying user's register session.
+ * applied payments, PAID/COMPLETED, unit-cost snapshot and the cash portion into the paying user's register session.
  * Idempotent by `paymentIdempotencyKey`: a repeat returns the first result.
  */
 export async function payOrder(db: Db, user: AuthUser, input: PayOrderInput, now = new Date()): Promise<PayOrderResult> {

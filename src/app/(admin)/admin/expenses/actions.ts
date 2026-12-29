@@ -4,12 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { runAction, type ActionResult } from "@/server/action";
-import {
-  createExpenseCategory,
-  removeExpenseCategory,
-  updateExpenseCategory,
-  type ExpenseCategoryRow,
-} from "@/server/expenses/categories";
+import { createExpenseCategory, removeExpenseCategory, updateExpenseCategory, type ExpenseCategoryRow } from "@/server/expenses/categories";
 import { createExpense, deleteExpense, updateExpense, type ExpenseView } from "@/server/expenses/expenses";
 import { expenseCategoryInput } from "@/server/expenses/schemas";
 import { removeMediaFile, saveReceipt } from "@/server/uploads";

@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
-import Box from "@mui/material/Box";
-import Skeleton from "@mui/material/Skeleton";
 import { inclusiveDhakaDates, rangeLabel } from "@/components/dashboard/range";
 import { prisma } from "@/lib/db";
 import { hasPermission } from "@/lib/rbac/check";
@@ -11,9 +9,10 @@ import { DomainError } from "@/server/errors";
 import { getReport } from "@/server/reports/framework";
 import { parseReportParams } from "@/server/reports/params";
 import "@/server/reports/registry";
+import PageSkeleton from "@/components/admin/PageSkeleton";
 import ReportClient from "./ReportClient";
 
-export const metadata: Metadata = { title: "Report · DineTill POS" };
+export const metadata: Metadata = { title: "Report" };
 
 type Params = Promise<{ slug: string }>;
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -63,20 +62,9 @@ async function Report({ params, searchParams }: { params: Params; searchParams: 
   );
 }
 
-function Skel() {
-  return (
-    <Box sx={{ maxWidth: 1360 }} aria-busy="true" aria-label="Loading report">
-      <Skeleton variant="text" width={120} />
-      <Skeleton variant="rounded" height={42} width={300} sx={{ mb: 4 }} />
-      <Skeleton variant="rounded" height={36} sx={{ maxWidth: 620, mb: 3 }} />
-      <Skeleton variant="rounded" height={420} sx={{ borderRadius: "14px" }} />
-    </Box>
-  );
-}
-
 export default function ReportPage({ params, searchParams }: { params: Params; searchParams: SearchParams }) {
   return (
-    <Suspense fallback={<Skel />}>
+    <Suspense fallback={<PageSkeleton label="report" filters />}>
       <Report params={params} searchParams={searchParams} />
     </Suspense>
   );
