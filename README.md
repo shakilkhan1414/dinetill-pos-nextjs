@@ -8,7 +8,7 @@
 <img src="https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React 19"/>
 <img src="https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 5"/>
 <img src="https://img.shields.io/badge/Prisma-7-2D3748?style=flat-square&logo=prisma&logoColor=white" alt="Prisma 7"/>
-<img src="https://img.shields.io/badge/MariaDB-MySQL%20compatible-003545?style=flat-square&logo=mariadb&logoColor=white" alt="MariaDB"/>
+<img src="https://img.shields.io/badge/MySQL-database-4479A1?style=flat-square&logo=mysql&logoColor=white" alt="MySQL"/>
 <img src="https://img.shields.io/badge/Auth.js-v5-8b5cf6?style=flat-square" alt="Auth.js v5"/>
 <img src="https://img.shields.io/badge/MUI-9-007FFF?style=flat-square&logo=mui&logoColor=white" alt="MUI 9"/>
 <img src="https://img.shields.io/badge/Zod-4-3E67B1?style=flat-square&logo=zod&logoColor=white" alt="Zod 4"/>
@@ -17,7 +17,7 @@
 
 **DineTill** is a point-of-sale and back-office system for restaurants, cafes and fast-food shops. It covers the whole day: a touch-friendly till, a kitchen display, stock, daily cash, purchases, employees and reports.
 
-It runs on one Windows PC in the shop (the "till PC") with a local MariaDB database (MySQL-compatible). Tablets and other PCs on the shop network can use it in the browser.
+It runs on one Windows PC in the shop (the "till PC") with a local MySQL database. Tablets and other PCs on the shop network can use it in the browser.
 
 <p align="center"><img src=".github/assets/screenshot-till.webp" width="100%" alt="DineTill till: menu on the left, a dine-in order on the right"/></p>
 
@@ -71,7 +71,7 @@ flowchart LR
   A --> S[src/server<br/>domain services]
   R --> S
   S --> P[Prisma 7<br/>transactions]
-  P --> DB[(MariaDB)]
+  P --> DB[(MySQL)]
   T[Windows tasks<br/>PowerShell] --> BK[(Daily backups)]
   DB --> T
 ```
