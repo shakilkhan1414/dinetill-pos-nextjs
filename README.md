@@ -1,38 +1,92 @@
-# DineTill
+<div align="center">
 
-DineTill is a point-of-sale and back-office system for restaurants, cafes and fast-food shops: a touch-friendly till with tables, takeaway and delivery, a kitchen display, add-ons and item notes, split payments, refunds, stock counts, customers, purchases and expenses, employees and roles, reports with Excel, CSV and PDF export, and daily backups.
+<img src=".github/assets/banner.svg" width="100%" alt="DineTill: point of sale and back office for restaurants, cafes and shops"/>
+
+<br/>
+
+<img src="https://img.shields.io/badge/Next.js-16-000000?style=flat-square&logo=nextdotjs&logoColor=white" alt="Next.js 16"/>
+<img src="https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React 19"/>
+<img src="https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 5"/>
+<img src="https://img.shields.io/badge/Prisma-7-2D3748?style=flat-square&logo=prisma&logoColor=white" alt="Prisma 7"/>
+<img src="https://img.shields.io/badge/MariaDB-MySQL%20compatible-003545?style=flat-square&logo=mariadb&logoColor=white" alt="MariaDB"/>
+<img src="https://img.shields.io/badge/Auth.js-v5-8b5cf6?style=flat-square" alt="Auth.js v5"/>
+<img src="https://img.shields.io/badge/MUI-9-007FFF?style=flat-square&logo=mui&logoColor=white" alt="MUI 9"/>
+<img src="https://img.shields.io/badge/Zod-4-3E67B1?style=flat-square&logo=zod&logoColor=white" alt="Zod 4"/>
+
+</div>
+
+**DineTill** is a point-of-sale and back-office system for restaurants, cafes and fast-food shops. It covers the whole day: a touch-friendly till, a kitchen display, stock, daily cash, purchases, employees and reports.
 
 It runs on one Windows PC in the shop (the "till PC") with a local MariaDB database (MySQL-compatible). Tablets and other PCs on the shop network can use it in the browser.
 
-## Contents
+<p align="center"><img src=".github/assets/screenshot-till.webp" width="100%" alt="DineTill till: menu on the left, a dine-in order on the right"/></p>
 
-- [Features](#features)
-- [Tech stack](#tech-stack)
-- [Documentation](#documentation)
-- [Repository layout](#repository-layout)
-- [Development](#development)
-- [App map](#app-map)
+## ✨ Features
 
-## Features
+<table>
+<tr><td valign="top" width="50%">
 
-- **Till (`/pos`):** dine-in with a floor plan, takeaway and delivery orders; sizes, add-ons and a note on any item; one-tap charge; split payments (cash, card, mobile banking); discount limits per cashier; campaigns; open orders that stay unpaid until the customer pays.
-- **Kitchen display (`/kitchen`):** new, preparing and ready orders with their age, add-ons and notes, on any screen in the kitchen.
-- **Printing:** receipts, bills, refund slips and kitchen tickets through the browser to any printer installed in Windows, on 58 mm, 80 mm or custom paper.
-- **Back office:** dashboard, orders and refunds, tables, customers, products with sizes and photos, categories, add-ons, stock counts with low-stock warnings, campaigns, daily cash, expenses, purchases, employees and performance, roles, printers and shop settings (tax, service charge, delivery charge, rounding, receipts).
-- **Reports:** sales, products, categories, payment methods, employees, refunds, purchases, expenses, cash and profit and loss, with Excel, CSV and PDF export.
-- **Any device:** phone, tablet and desktop layouts, light and dark mode.
-- **Safety:** server-side permission checks on every action, login lockout, and daily backups with a restore guide.
+**🧾 Till**
+- Dine-in with a **floor plan**, takeaway and delivery orders
+- Sizes, add-ons and a note on any item
+- One-tap charge and **split payments** (cash, card, mobile banking)
+- Discount limits per cashier, and campaigns
+- Open orders that stay unpaid until the customer pays
 
-## Tech stack
+**👨‍🍳 Kitchen display**
+- New, preparing and ready orders with their age, add-ons and notes, on any screen in the kitchen
 
-| Part | Stack |
-| --- | --- |
-| App (front end and back end) | Next.js 16 (App Router), React 19, TypeScript, MUI, Recharts |
-| Auth | Auth.js v5 (credentials, signed session cookie) |
-| Data | Prisma 7 on MySQL / MariaDB |
-| Platform | Windows till PC, PowerShell 5.1 scripts for install, start, update and backup |
+**🖨️ Printing**
+- Receipts, bills, refund slips and kitchen tickets through the browser, to any printer installed in Windows
+- 58 mm, 80 mm or custom paper
 
-## Documentation
+</td><td valign="top" width="50%">
+
+**📦 Back office**
+- Orders and refunds, tables, customers
+- Products with sizes and photos, categories, add-ons
+- **Stock counts** with low-stock warnings
+- Daily cash, expenses and purchases
+- Employees, performance, roles and permissions
+- Shop settings: tax, service charge, delivery charge, rounding, receipts
+
+**📊 Reports**
+- Sales, products, categories, payment methods, employees, refunds, purchases, expenses, cash, and profit and loss
+- **Excel, CSV and PDF** export
+
+**🛡️ Safety**
+- Server-side permission checks on every action, and login lockout
+- **Daily backups** with a restore guide
+- Phone, tablet and desktop layouts, light and dark mode
+
+</td></tr>
+</table>
+
+## 🏗️ Architecture
+
+```mermaid
+flowchart LR
+  B[Browser<br/>till · kitchen · back office] -- server actions --> A[actions.ts<br/>permission + Zod check]
+  B -- GET /api · /media --> R[route handlers<br/>exports · media · health]
+  A --> S[src/server<br/>domain services]
+  R --> S
+  S --> P[Prisma 7<br/>transactions]
+  P --> DB[(MariaDB)]
+  T[Windows tasks<br/>PowerShell] --> BK[(Daily backups)]
+  DB --> T
+```
+
+The rules that keep the money right:
+
+- **Exact money:** decimal columns and `decimal.js`, never floats
+- **Server prices win:** the till sends ids and quantities; the server re-reads prices, discounts, tax and charges and works out the total
+- **Exactly once:** payments, refunds, expenses and cash movements carry an idempotency key, so a double tap never charges twice
+- **Row locks:** money changes run in one transaction with `SELECT ... FOR UPDATE`, and deadlocks are retried
+- **Orders are snapshots:** later menu or price changes never alter past sales
+
+The full picture, with the data model and locking order, is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## 📚 Documentation
 
 | I want to ... | Read |
 | --- | --- |
@@ -43,9 +97,9 @@ It runs on one Windows PC in the shop (the "till PC") with a local MariaDB datab
 | Back up and restore by hand | [scripts/backup/restore.md](scripts/backup/restore.md) |
 | Understand the code: layers, data rules, locking, printing, how to add things | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 
-**Owners: start with [docs/INSTALLATION.md](docs/INSTALLATION.md).** The rest of this page is for developers.
+**Shop owners: start with [docs/INSTALLATION.md](docs/INSTALLATION.md).** The rest of this page is for developers.
 
-## Repository layout
+## 📁 Repository layout
 
 | Path | What |
 | --- | --- |
@@ -59,7 +113,7 @@ It runs on one Windows PC in the shop (the "till PC") with a local MariaDB datab
 | `scripts` | Install, start, update and backup scripts for the shop PC (PowerShell 5.1), uploads clean-up |
 | `docs` | Documentation (above) |
 
-## Development
+## 🚀 Development
 
 > [!WARNING]
 > This section sets up a **development** machine with demo accounts and an open local database. Never run a shop like this: production installs follow [docs/INSTALLATION.md](docs/INSTALLATION.md) (dedicated database user with a password, no demo users, `npm run db:seed:prod`).
@@ -135,7 +189,7 @@ npx tsc --noEmit
 npm run build
 ```
 
-## App map
+## 🗺️ App map
 
 | Route | Permission | What |
 | --- | --- | --- |
@@ -156,3 +210,10 @@ npm run build
 | `/api/health` | public | Monitoring probe (`{ ok, version, db, time }`) |
 
 Permissions are always enforced on the server; hiding menu items is cosmetic.
+
+<div align="center">
+<br/>
+
+Built by **[MD Shakil Khan](https://github.com/shakilkhan1414)** · [Portfolio](https://shakildev.com) · [LinkedIn](https://www.linkedin.com/in/shakilkhan19/)
+
+</div>
