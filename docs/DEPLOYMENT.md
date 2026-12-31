@@ -240,5 +240,5 @@ All in `scripts\deploy` (Windows PowerShell 5.1, run with `powershell -NoProfile
 
 ## For developers
 
-- Development setup (XAMPP, dev seed) is in the [README](../README.md#development).
+- Development setup (XAMPP, dev seed) is in the [README](../README.md#-development).
 - Architecture and rules for changes: [ARCHITECTURE.md](ARCHITECTURE.md).

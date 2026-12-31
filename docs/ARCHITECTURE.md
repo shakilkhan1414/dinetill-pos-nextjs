@@ -2,7 +2,7 @@
 
 For developers changing DineTill. Deployment is in [DEPLOYMENT.md](DEPLOYMENT.md).
 
-One Next.js app at the repository root (App Router, `cacheComponents`): pages, server actions and API routes in `src/app`, business logic in `src/server`, shared code in `src/lib` and `src/components`. The [README](../README.md#repository-layout) lists every folder.
+One Next.js app at the repository root (App Router, `cacheComponents`): pages, server actions and API routes in `src/app`, business logic in `src/server`, shared code in `src/lib` and `src/components`. The [README](../README.md#-repository-layout) lists every folder.
 
 ## Layers
 
